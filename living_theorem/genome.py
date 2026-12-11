@@ -40,3 +40,6 @@ class Genome:
     use_cortical_guidance: bool = True  # Ablation flag: gradient-free prototype TD(lambda) guidance
     use_egraph: bool = True          # Ablation flag: proof-producing E-Graph equality saturation
     use_inter_reduction: bool = True  # Ablation flag: retroactive Knuth-Bendix sleep inter-reduction
+    use_premise_selection: bool = True  # Ablation flag: symbol-indexed premise selection for Mega-Theories
+    use_auto_conjecture: bool = True    # Ablation flag: Boyer-Moore/HipSpec inductive lemma conjecturing
+    use_superposition: bool = True      # Ablation flag: Stage 3 LPO Given-Clause Superposition fallback

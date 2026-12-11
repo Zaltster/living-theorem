@@ -18,10 +18,12 @@ import time
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 
+from .completion import given_clause_complete
 from .cortex import (
     LivingTheoremCortex,
     SleepReport,
     encode_proof_state,
+    normalize_term_shrinking,
     structural_distance,
 )
 from .egraph import egraph_prove
@@ -30,12 +32,16 @@ from .kernel import (
     App,
     CertifiedTheorem,
     Const,
+    ConstructorSpec,
+    DatatypeSchema,
     EquationalKernel,
+    InductionCaseProof,
     ProofStep,
     Term,
     Var,
     canonicalize_equation,
     equation_key,
+    lpo_greater,
     match_pattern,
     unify,
 )
@@ -390,12 +396,30 @@ class LivingTheoremProver:
             self.cortex.register_axiom(ax)
         self.proven_theorems: Dict[str, CertifiedTheorem] = {}
         self._discovery_counter: int = 0
+        self._conjecture_counter: int = 0
+        self._attempted_conjectures: set[Tuple[Term, Term]] = set()
+
+    def _all_datatype_schemas(self) -> List[DatatypeSchema]:
+        """Return all multi-constructor induction schemas (auto-wrapping legacy `induction_schema`)."""
+        schemas = list(self.theory.datatype_schemas)
+        if not schemas and self.theory.induction_schema is not None:
+            b_const, s_op = self.theory.induction_schema
+            schemas.append(
+                DatatypeSchema(
+                    name="Nat",
+                    constructors=(
+                        ConstructorSpec(b_const.name, ()),
+                        ConstructorSpec(s_op, (True,)),
+                    ),
+                )
+            )
+        return schemas
 
     def _is_pure_equational(self, thm: CertifiedTheorem, _seen: Optional[set] = None) -> bool:
         """True if `thm` and all its transitive dependencies use pure equational rewrites only."""
         if thm.is_axiom:
             return True
-        if thm.induction_proof is not None or thm.conditional_proof is not None:
+        if thm.induction_proof is not None or thm.multi_induction_proof is not None or thm.conditional_proof is not None:
             return False
         seen = set() if _seen is None else _seen
         if thm.name in seen:
@@ -426,6 +450,7 @@ class LivingTheoremProver:
         budget: int,
         scorer: Callable[[np.ndarray, str, int], float],
         allow_egraph: bool = True,
+        allow_superposition: bool = True,
         egraph_max_nodes: int = 4500,
     ) -> Tuple[Optional[List[ProofStep]], int, Optional[Term], Dict[Term, Tuple[Optional[Term], Optional[ProofStep]]]]:
         """Core equational solver: bidirectional cortical A* search + Proof-Producing E-Graph fallback."""
@@ -503,6 +528,47 @@ class LivingTheoremProver:
                 heapq.heappush(pq, (prio, depth + 1, tie, nxt, (st.rule_name, st.direction)))
                 tie += 1
 
+                # Executable SEQ Macro-Tactics: if (st.rule, st.dir) heads a learned 2-step SEQ chunk,
+                # fire the partner rule atomically as a 2-step valley-crossing leap!
+                if g.use_macro_tactics and self.cortex.macros:
+                    step1_act = (st.rule_name, st.direction)
+                    for chunk in self.cortex.macros.values():
+                        if len(chunk.sequence) != 2 or chunk.sequence[0] != step1_act:
+                            continue
+                        r2_name, r2_dir = chunk.sequence[1]
+                        r2_node = self.cortex.rules.get(r2_name)
+                        if r2_node is None:
+                            continue
+                        # Apply only that specific partner rule on `nxt`
+                        r2_steps = generate_rewrites(
+                            nxt,
+                            target,
+                            [r2_node.theorem],
+                            self.theory,
+                            max_term_size=effective_max_size,
+                            allow_expanding_reverse=False,
+                        )
+                        for st2 in r2_steps:
+                            if st2.direction != r2_dir:
+                                continue
+                            nxt2 = st2.result_term
+                            if nxt2 in own_parents or nxt2.size >= cur.size:
+                                continue
+                            own_parents[nxt2] = (nxt, st2)
+                            own_depth[nxt2] = depth + 2
+                            if nxt2 in other_parents:
+                                meet_term = nxt2
+                                break
+                            dist2 = structural_distance(nxt2, target)
+                            prio2 = 0.65 * dist2 + 1.85 * (depth + 1.4) - 1.10 * q_val - 0.85
+                            heapq.heappush(pq, (prio2, depth + 2, tie, nxt2, (r2_name, r2_dir)))
+                            tie += 1
+                            break
+                        if meet_term is not None:
+                            break
+                    if meet_term is not None:
+                        break
+
             if meet_term is not None:
                 break
 
@@ -522,6 +588,22 @@ class LivingTheoremProver:
             )
             if eg_steps is not None:
                 return eg_steps, expansions + eg_applied, None, fwd_parents
+
+        if allow_superposition and allow_egraph and g.use_superposition:
+            # Stage 3: LPO Given-Clause Superposition + Forward Demodulation (cracks single-axiom & cold proofs!)
+            sup_lemmas, sup_steps = given_clause_complete(
+                self.kernel,
+                rules,
+                target_goal=(lhs, rhs),
+                max_given=65,
+                max_clause_size=max(18, lhs.size + rhs.size + 6),
+                max_time_sec=2.0,
+                name_prefix=f"sup{self._discovery_counter}",
+                verify_unroll=False,
+            )
+            self._discovery_counter += 1
+            if sup_steps is not None:
+                return sup_steps, expansions + len(sup_lemmas) + 1, None, fwd_parents
 
         return None, expansions, best_failed_fwd, fwd_parents
 
@@ -603,76 +685,313 @@ class LivingTheoremProver:
                     return thm, total_exp
         return None, total_exp
 
-    def _try_induction_proof(
+    @staticmethod
+    def _contains_any_skolem(term: Term, sk_names: set[str]) -> bool:
+        if isinstance(term, Const):
+            return term.name in sk_names
+        if isinstance(term, App):
+            return any(LivingTheoremProver._contains_any_skolem(a, sk_names) for a in term.args)
+        return False
+
+    @staticmethod
+    def _replace_subterm_all(term: Term, target: Term, replacement: Term) -> Term:
+        if term == target:
+            return replacement
+        if isinstance(term, App):
+            return App(
+                term.op,
+                tuple(LivingTheoremProver._replace_subterm_all(a, target, replacement) for a in term.args),
+            )
+        return term
+
+    @staticmethod
+    def _normalize_lpo(term: Term, rules: Sequence[CertifiedTheorem], *, max_steps: int = 20) -> Term:
+        """Well-founded LPO normalization: unfolds recursive definitions (rev_cons, app_cons, mul_succ,
+        mirror_node, ...) AND applies IHs cleanly without ever looping!"""
+        cur = term
+        for _ in range(max_steps):
+            changed = False
+            for pos in cur.positions():
+                sub = cur.subterm(pos)
+                for rule in rules:
+                    for direction in (1, -1):
+                        src, dst = (rule.lhs, rule.rhs) if direction == 1 else (rule.rhs, rule.lhs)
+                        if not (set(dst.variables()) <= set(src.variables())):
+                            continue
+                        b = match_pattern(src, sub)
+                        if b is None:
+                            continue
+                        rep = dst.substitute(b)
+                        # Strict LPO orientation ONLY (guaranteed cycle-free & terminating!)
+                        if rep != sub and lpo_greater(sub, rep):
+                            if cur.size - sub.size + rep.size <= 24:
+                                cur = cur.replace(pos, rep)
+                                changed = True
+                                break
+                    if changed:
+                        break
+                if changed:
+                    break
+            if not changed:
+                break
+        return cur
+
+    def _conjecture_generalizations(
+        self,
+        c_lhs: Term,
+        c_rhs: Term,
+        rules: Sequence[CertifiedTheorem],
+        ih_rules: Sequence[CertifiedTheorem],
+        sk_names: set[str],
+    ) -> List[Tuple[Term, Term]]:
+        """Boyer-Moore / HipSpec stuck-subgoal generalization:
+        1. Normalize `c_lhs` and `c_rhs` using LPO-decreasing definitions + IHs.
+        2. Also apply IH in reverse on `nf_r` so shared composite Skolem terms surface on BOTH sides
+           (e.g. `rev(rev(t) ++ (h :: nil)) = h :: rev(rev(t))` -> generalize `rev(t) ↦ ys`!).
+        3. Replace maximal common Skolem subterms + bare Skolems with fresh universal variables.
+        """
+        all_r = list(rules) + list(ih_rules)
+        nf_l = self._normalize_lpo(c_lhs, all_r, max_steps=20)
+        nf_r = self._normalize_lpo(c_rhs, all_r, max_steps=20)
+
+        pairs: List[Tuple[Term, Term]] = [(nf_l, nf_r)]
+        # Try 1 reverse IH substitution inside nf_r (surfaces shared subterms like `rev(t)`!)
+        for ih in ih_rules:
+            for pos in nf_r.positions():
+                if nf_r.subterm(pos) == ih.rhs:
+                    alt_r = nf_r.replace(pos, ih.lhs)
+                    if alt_r != nf_r:
+                        pairs.append((nf_l, alt_r))
+                if nf_r.subterm(pos) == ih.lhs:
+                    alt_r = nf_r.replace(pos, ih.rhs)
+                    if alt_r != nf_r:
+                        pairs.append((nf_l, alt_r))
+
+        conjectures: List[Tuple[Term, Term]] = []
+        seen_c: set[Tuple[Term, Term]] = set()
+        fresh_names = ["xs", "ys", "zs", "x", "y", "z", "w"]
+
+        for u, v in pairs:
+            if u == v:
+                continue
+            # Collect all subterms of u and v containing Skolems
+            subs_u = {u.subterm(p) for p in u.positions() if self._contains_any_skolem(u.subterm(p), sk_names)}
+            subs_v = {v.subterm(p) for p in v.positions() if self._contains_any_skolem(v.subterm(p), sk_names)}
+            # Common non-atomic Skolem subterms (sorted largest first!)
+            common_comp = sorted(
+                [t for t in (subs_u & subs_v) if isinstance(t, App)],
+                key=lambda t: (-t.size, str(t)),
+            )
+            gen_u, gen_v = u, v
+            used_vars = set(u.variables() + v.variables())
+            var_idx = 0
+
+            def _next_var() -> Var:
+                nonlocal var_idx
+                while True:
+                    nm = fresh_names[var_idx] if var_idx < len(fresh_names) else f"g{var_idx}"
+                    var_idx += 1
+                    if nm not in used_vars:
+                        used_vars.add(nm)
+                        return Var(nm)
+
+            for sub in common_comp:
+                if self._contains_any_skolem(sub, sk_names):
+                    # Only replace if sub still occurs in BOTH gen_u and gen_v
+                    in_u = any(gen_u.subterm(p) == sub for p in gen_u.positions())
+                    in_v = any(gen_v.subterm(p) == sub for p in gen_v.positions())
+                    if in_u and in_v:
+                        fv = _next_var()
+                        gen_u = self._replace_subterm_all(gen_u, sub, fv)
+                        gen_v = self._replace_subterm_all(gen_v, sub, fv)
+
+            # Replace any remaining bare Skolem constants with fresh variables
+            for skn in sorted(sk_names):
+                sk_c = Const(skn)
+                if self._contains_any_skolem(gen_u, {skn}) or self._contains_any_skolem(gen_v, {skn}):
+                    fv = _next_var()
+                    gen_u = self._replace_subterm_all(gen_u, sk_c, fv)
+                    gen_v = self._replace_subterm_all(gen_v, sk_c, fv)
+
+            if self._contains_any_skolem(gen_u, sk_names) or self._contains_any_skolem(gen_v, sk_names):
+                continue
+            cu, cv = canonicalize_equation(gen_u, gen_v)
+            if cu == cv or cu.size + cv.size > 16:
+                continue
+            # Also reject trivial generalizations that didn't actually generalize anything
+            key = equation_key(cu, cv)
+            if key not in seen_c and key not in self.cortex._rule_keys and key not in self._attempted_conjectures:
+                seen_c.add(key)
+                conjectures.append((cu, cv))
+        return conjectures
+
+    def _try_datatype_induction_proof(
         self,
         goal: TheoremGoal,
         rules: Sequence[CertifiedTheorem],
         scorer: Callable[[np.ndarray, str, int], float],
         *,
         budget: int,
+        conjecture_depth: int = 0,
     ) -> Tuple[Optional[CertifiedTheorem], int]:
-        """Attempt Skolem-isolated structural induction over variables in `goal` (rightmost var first)."""
-        if self.theory.induction_schema is None:
+        """Generalized multi-constructor Skolem-isolated structural induction (Nat, List, BinTree, ...)
+        with Boyer-Moore / HipSpec automatic stuck-subgoal lemma conjecturing!"""
+        schemas = self._all_datatype_schemas()
+        if not schemas:
             return None, 0
-        base_const, step_op = self.theory.induction_schema
-        # Try rightmost variable first (matches recursive right-argument definitions like x + S(y))
+
+        # Prioritize rightmost variable first (matches recursive right-argument definitions)
         cand_vars: List[str] = []
         for vn in reversed(goal.lhs.variables() + goal.rhs.variables()):
             if vn not in cand_vars:
                 cand_vars.append(vn)
 
         total_exp = 0
-        for ind_var in cand_vars:
-            base_lhs = goal.lhs.substitute({ind_var: base_const})
-            base_rhs = goal.rhs.substitute({ind_var: base_const})
-            base_steps, b_exp, _, _ = self._solve_equational_raw(
-                base_lhs,
-                base_rhs,
-                rules,
-                budget=min(180, budget),
-                scorer=scorer,
-                allow_egraph=True,
-                egraph_max_nodes=1200,
-            )
-            total_exp += b_exp
-            if base_steps is None:
+        for schema in schemas:
+            # Skip schemas whose constructors don't appear in any active rule (multi-datatype safety!)
+            schema_syms = {c.name for c in schema.constructors}
+            rule_syms = set()
+            for r in rules:
+                for p in r.lhs.positions():
+                    st = r.lhs.subterm(p)
+                    if isinstance(st, App):
+                        rule_syms.add(st.op)
+                    elif isinstance(st, Const):
+                        rule_syms.add(st.name)
+                for p in r.rhs.positions():
+                    st = r.rhs.subterm(p)
+                    if isinstance(st, App):
+                        rule_syms.add(st.op)
+                    elif isinstance(st, Const):
+                        rule_syms.add(st.name)
+            if not (schema_syms & rule_syms):
                 continue
 
-            # Build strictly Skolem-isolated child kernel carrying IH: P(sk)
-            try:
-                _, sk, ih = self.kernel.make_induction_step_kernel(goal.lhs, goal.rhs, ind_var)
-            except Exception:
-                continue
-            step_term = App(step_op, (sk,))
-            step_lhs = goal.lhs.substitute({ind_var: step_term})
-            step_rhs = goal.rhs.substitute({ind_var: step_term})
-            ind_steps, s_exp, _, _ = self._solve_equational_raw(
-                step_lhs,
-                step_rhs,
-                list(rules) + [ih],
-                budget=min(320, budget),
-                scorer=scorer,
-                allow_egraph=True,
-                egraph_max_nodes=2400,
-            )
-            total_exp += s_exp
-            if ind_steps is None:
-                continue
+            for ind_var in cand_vars:
+                case_proofs: List[InductionCaseProof] = []
+                all_branches_ok = True
+                cur_rules = list(rules)
 
-            thm = self.kernel.certify_by_induction(
-                goal.name,
-                goal.lhs,
-                goal.rhs,
-                ind_var,
-                base_const,
-                step_op,
-                base_steps,
-                ind_steps,
-                skolem_name=sk.name,
-                born_epoch=self.cortex.epoch,
-                register=True,
-            )
-            return thm, total_exp
+                # Prove base constructors BEFORE recursive constructors (fast fail if wrong variable/schema!)
+                ordered_ctors = sorted(schema.constructors, key=lambda c: len(c.arg_is_recursive))
+                for ctor in ordered_ctors:
+                    try:
+                        _, ctor_term, sk_names, ih_rules = self.kernel.make_datatype_case_kernel(
+                            goal.lhs, goal.rhs, ind_var, ctor
+                        )
+                    except Exception:
+                        all_branches_ok = False
+                        break
+
+                    c_lhs = goal.lhs.substitute({ind_var: ctor_term})
+                    c_rhs = goal.rhs.substitute({ind_var: ctor_term})
+                    b_budget = min(180, budget) if not ih_rules else min(320, budget)
+                    eg_cap = 1200 if not ih_rules else 2400
+
+                    branch_steps, b_exp, _, _ = self._solve_equational_raw(
+                        c_lhs,
+                        c_rhs,
+                        cur_rules + ih_rules,
+                        budget=b_budget,
+                        scorer=scorer,
+                        allow_egraph=True,
+                        allow_superposition=False,
+                        egraph_max_nodes=eg_cap,
+                    )
+                    total_exp += b_exp
+
+                    # Boyer-Moore / HipSpec Auto-Conjecturing when a recursive branch gets stuck!
+                    if (
+                        branch_steps is None
+                        and ih_rules
+                        and self.genome.use_auto_conjecture
+                        and conjecture_depth < 2
+                    ):
+                        sk_set = set(sk_names)
+                        conjs = self._conjecture_generalizations(c_lhs, c_rhs, cur_rules, ih_rules, sk_set)
+                        for cu, cv in conjs[:2]:
+                            ckey = equation_key(cu, cv)
+                            self._attempted_conjectures.add(ckey)
+                            self._conjecture_counter += 1
+                            cname = f"auto_conj_{self._conjecture_counter}"
+                            c_att = self.prove(
+                                TheoremGoal(cname, cu, cv, 1, "Auto-conjectured inductive helper lemma"),
+                                max_expansions=min(350, budget),
+                                learn=True,
+                                verify_unroll=False,
+                                _conjecture_depth=conjecture_depth + 1,
+                            )
+                            total_exp += c_att.expansions
+                            if c_att.solved and c_att.theorem is not None:
+                                self.sleep()
+                                cur_rules = self.cortex.select_relevant_rules(goal.lhs, goal.rhs) if self.genome.use_premise_selection else self.cortex.active_rules()
+                                if c_att.theorem not in cur_rules:
+                                    cur_rules = cur_rules + [c_att.theorem]
+                                branch_steps, retry_exp, _, _ = self._solve_equational_raw(
+                                    c_lhs,
+                                    c_rhs,
+                                    cur_rules + ih_rules,
+                                    budget=b_budget,
+                                    scorer=scorer,
+                                    allow_egraph=True,
+                                    allow_superposition=False,
+                                    egraph_max_nodes=eg_cap,
+                                )
+                                total_exp += retry_exp
+                                if branch_steps is not None:
+                                    break
+
+                    if branch_steps is None:
+                        all_branches_ok = False
+                        break
+                    case_proofs.append(InductionCaseProof(ctor.name, sk_names, tuple(branch_steps)))
+
+                if all_branches_ok:
+                    # Use legacy `certify_by_induction` when proving a simple unary `Nat` schema so legacy format stays crisp!
+                    if (
+                        len(schema.constructors) == 2
+                        and self.theory.induction_schema is not None
+                        and not self.theory.datatype_schemas
+                    ):
+                        base_const, step_op = self.theory.induction_schema
+                        b_cp = [cp for cp in case_proofs if cp.constructor_name == base_const.name][0]
+                        s_cp = [cp for cp in case_proofs if cp.constructor_name == step_op][0]
+                        # Remap IH_0 -> IH cleanly for legacy InductionProof compatibility
+                        remapped_steps = [
+                            ProofStep(
+                                "IH" if st.rule_name == "IH_0" else st.rule_name,
+                                st.direction,
+                                st.position,
+                                st.substitution,
+                                st.result_term,
+                            )
+                            for st in s_cp.steps
+                        ]
+                        thm = self.kernel.certify_by_induction(
+                            goal.name,
+                            goal.lhs,
+                            goal.rhs,
+                            ind_var,
+                            base_const,
+                            step_op,
+                            b_cp.steps,
+                            remapped_steps,
+                            skolem_name=s_cp.skolem_names[0],
+                            born_epoch=self.cortex.epoch,
+                            register=True,
+                        )
+                    else:
+                        thm = self.kernel.certify_by_datatype_induction(
+                            goal.name,
+                            goal.lhs,
+                            goal.rhs,
+                            ind_var,
+                            schema,
+                            case_proofs,
+                            born_epoch=self.cortex.epoch,
+                            register=True,
+                        )
+                    return thm, total_exp
         return None, total_exp
 
     def _macro_bonus(self, prev_action: Optional[Tuple[str, int]], next_action: Tuple[str, int]) -> float:
@@ -692,22 +1011,27 @@ class LivingTheoremProver:
         learn: bool = True,
         verify_unroll: bool = True,
         custom_scorer: Optional[Callable[[np.ndarray, str, int], float]] = None,
+        _conjecture_depth: int = 0,
     ) -> ProofAttempt:
         """Attempt to prove `goal.lhs = goal.rhs` via cortical-guided bidirectional search,
-        Proof-Producing E-Graph, Horn conditional deduction, and structural induction."""
+        Proof-Producing E-Graph, Horn conditional deduction, and generalized structural induction."""
         t0 = time.perf_counter()
         g = self.genome
         budget = g.max_search_steps if max_expansions is None else max_expansions
-        rules = self.cortex.active_rules()
+        rules = (
+            self.cortex.select_relevant_rules(goal.lhs, goal.rhs)
+            if g.use_premise_selection
+            else self.cortex.active_rules()
+        )
         scorer = custom_scorer if custom_scorer is not None else self.cortex.score_action
 
         if goal.lhs == goal.rhs:
             thm = self.kernel.certify(goal.name, goal.lhs, goal.rhs, (), born_epoch=self.cortex.epoch, origin="goal_proof")
             return ProofAttempt(goal.name, True, thm, 0, time.perf_counter() - t0, 0, 0, True)
 
-        # On inductive theories, try a crisp direct pass first before engaging structural induction
-        direct_budget = min(budget, 90) if self.theory.induction_schema is not None else budget
-        allow_direct_eg = self.theory.induction_schema is None
+        has_induction = bool(self._all_datatype_schemas())
+        direct_budget = min(budget, 90) if has_induction else budget
+        allow_direct_eg = not has_induction
         raw_steps, expansions, best_failed_fwd, fwd_parents = self._solve_equational_raw(
             goal.lhs,
             goal.rhs,
@@ -778,15 +1102,16 @@ class LivingTheoremProver:
                     unroll_verified=unroll_ok,
                 )
 
-        # Try Skolem-isolated Structural Induction if theory declares an induction schema!
-        if self.theory.induction_schema is not None:
-            i_thm, i_exp = self._try_induction_proof(goal, rules, scorer, budget=budget)
+        # Try Skolem-isolated Structural Induction (+ Boyer-Moore auto-conjecturing!)
+        if has_induction:
+            i_thm, i_exp = self._try_datatype_induction_proof(
+                goal, rules, scorer, budget=budget, conjecture_depth=_conjecture_depth
+            )
             expansions += i_exp
             if i_thm is not None:
                 bare_steps, unroll_ok = self._verify_and_count(i_thm, verify_unroll)
                 self.proven_theorems[goal.name] = i_thm
                 if learn:
-                    # Reinforce base & inductive trajectories in cortex!
                     if i_thm.induction_proof is not None:
                         ip = i_thm.induction_proof
                         b_cur = goal.lhs.substitute({ip.ind_var: ip.base_const})
@@ -798,11 +1123,12 @@ class LivingTheoremProver:
                         if b_traj:
                             self.cortex.reinforce_trajectory(b_traj, reward=1.0)
                     self.cortex.record_verified_proof(i_thm, candidate_for_library=True)
-                n_steps = (
-                    len(i_thm.induction_proof.base_steps) + len(i_thm.induction_proof.ind_steps)
-                    if i_thm.induction_proof is not None
-                    else 0
-                )
+                if i_thm.induction_proof is not None:
+                    n_steps = len(i_thm.induction_proof.base_steps) + len(i_thm.induction_proof.ind_steps)
+                elif i_thm.multi_induction_proof is not None:
+                    n_steps = sum(len(cp.steps) for cp in i_thm.multi_induction_proof.cases)
+                else:
+                    n_steps = 0
                 return ProofAttempt(
                     goal_name=goal.name,
                     solved=True,
@@ -1074,18 +1400,24 @@ class LivingTheoremProver:
                     ]
                     full_steps = self._reverse_proof_steps(branch_a, steps_a) + mid_steps + steps_b
 
-                    # Orient larger -> smaller cleanly
+                    # Orient via LPO first (handles pushing-inward laws like (x*y)^-1 -> y^-1*x^-1!),
+                    # falling back to size order cleanly
                     lhs_raw, rhs_raw = norm_a, norm_b
-                    if (rhs_raw.size, str(rhs_raw)) > (lhs_raw.size, str(lhs_raw)):
+                    if set(norm_a.variables()) <= set(norm_b.variables()) and lpo_greater(norm_b, norm_a):
                         full_steps = self._reverse_proof_steps(lhs_raw, full_steps)
                         lhs_raw, rhs_raw = rhs_raw, lhs_raw
+                    elif not (set(norm_b.variables()) <= set(norm_a.variables()) and lpo_greater(norm_a, norm_b)):
+                        if (rhs_raw.size, str(rhs_raw)) > (lhs_raw.size, str(lhs_raw)):
+                            full_steps = self._reverse_proof_steps(lhs_raw, full_steps)
+                            lhs_raw, rhs_raw = rhs_raw, lhs_raw
 
                     lhs_c, rhs_c, steps_c = self._alpha_rename_proof(lhs_raw, rhs_raw, full_steps)
                     if not (set(rhs_c.variables()) <= set(lhs_c.variables())):
                         continue
-                    # Keep only compact genuine laws (strictly shrinking OR root-op shift on <= 2 vars)
+                    # Keep compact genuine laws: strictly shrinking, LPO-decreasing, OR distinct-root push
                     same_root = isinstance(lhs_c, App) and isinstance(rhs_c, App) and lhs_c.op == rhs_c.op
-                    if rhs_c.size >= lhs_c.size and (same_root or len(lhs_c.variables()) > 2):
+                    lpo_ok = lpo_greater(lhs_c, rhs_c) and rhs_c.size <= lhs_c.size + 1
+                    if rhs_c.size >= lhs_c.size and not lpo_ok and (same_root or len(lhs_c.variables()) > 2):
                         continue
                     key = equation_key(lhs_c, rhs_c)
                     if key in known_keys or is_subsumed(lhs_c, rhs_c, rules):
@@ -1375,8 +1707,9 @@ class LivingTheoremProver:
         return reports
 
     def sleep(self) -> SleepReport:
-        """Run offline sleep consolidation (lemma crystallization, SEQ macro-tactics, active forgetting)."""
-        return self.cortex.sleep()
+        """Run offline sleep consolidation (lemma crystallization, subproof chunking, SEQ macros,
+        retroactive Knuth-Bendix inter-reduction, & active forgetting)."""
+        return self.cortex.sleep(kernel=self.kernel)
 
     def train_curriculum(
         self,

@@ -5,17 +5,23 @@ from __future__ import annotations
 import unittest
 
 from living_theorem import (
+    App,
     ConditionalRule,
     Const,
+    ConstructorSpec,
+    DatatypeSchema,
     EquationalKernel,
+    InductionCaseProof,
     ProofStep,
     Var,
     VerificationError,
     add,
+    anti_unify,
     build_group_theory,
     build_peano_induction_theory,
     e,
     inv,
+    lpo_greater,
     mul,
     succ,
     zero,
@@ -97,6 +103,59 @@ class TestEquationalKernelSoundness(unittest.TestCase):
         with self.assertRaises(VerificationError):
             k.certify_by_induction(
                 "bogus_base_ih", bogus_lhs, bogus_rhs, "x", zero, "S", [ProofStep("IH", 1, (), (), zero)], []
+            )
+
+    def test_lpo_ordering_and_plotkin_anti_unification(self) -> None:
+        self.assertTrue(lpo_greater(inv(mul(self.x, self.y)), mul(inv(self.y), inv(self.x))))
+        self.assertFalse(lpo_greater(mul(inv(self.y), inv(self.x)), inv(mul(self.x, self.y))))
+        self.assertTrue(lpo_greater(mul(self.x, add(self.y, Var("z"))), add(mul(self.x, self.y), mul(self.x, Var("z")))))
+        t1 = mul(inv(self.x), self.x)
+        t2 = mul(inv(mul(self.y, Var("z"))), mul(self.y, Var("z")))
+        lgg, s1, s2 = anti_unify(t1, t2)
+        self.assertEqual(lgg.substitute(s1), t1)
+        self.assertEqual(lgg.substitute(s2), t2)
+        self.assertEqual(str(lgg), "x⁻¹ * x")
+
+    def test_multi_constructor_bintree_2ih_induction_and_soundness_rejections(self) -> None:
+        leaf = Const("leaf")
+        node = lambda l, r: App("node", (l, r))
+        mirror = lambda t: App("mirror", (t,))
+        k = EquationalKernel([
+            ("mirror_leaf", mirror(leaf), leaf),
+            ("mirror_node", mirror(node(self.x, self.y)), node(mirror(self.y), mirror(self.x))),
+        ])
+        schema = DatatypeSchema("BinTree", (ConstructorSpec("leaf", ()), ConstructorSpec("node", (True, True))))
+        t_v = Var("t")
+        base_steps = (
+            ProofStep("mirror_leaf", 1, (0,), (), mirror(leaf)),
+            ProofStep("mirror_leaf", 1, (), (), leaf),
+        )
+        sk0, sk1 = Const("__ind_t_node_0"), Const("__ind_t_node_1")
+        step_steps = (
+            ProofStep("mirror_node", 1, (0,), (("x", sk0), ("y", sk1)), mirror(node(mirror(sk1), mirror(sk0)))),
+            ProofStep("mirror_node", 1, (), (("x", mirror(sk1)), ("y", mirror(sk0))), node(mirror(mirror(sk0)), mirror(mirror(sk1)))),
+            ProofStep("IH_0", 1, (0,), (), node(sk0, mirror(mirror(sk1)))),
+            ProofStep("IH_1", 1, (1,), (), node(sk0, sk1)),
+        )
+        thm = k.certify_by_datatype_induction(
+            "mirror_mirror",
+            mirror(mirror(t_v)),
+            t_v,
+            "t",
+            schema,
+            [InductionCaseProof("leaf", (), base_steps), InductionCaseProof("node", (sk0.name, sk1.name), step_steps)],
+        )
+        self.assertTrue(k.verify(thm))
+        # Missing a constructor branch MUST be rejected!
+        with self.assertRaises(VerificationError):
+            k.certify_by_datatype_induction(
+                "missing_branch", mirror(mirror(t_v)), t_v, "t", schema, [InductionCaseProof("leaf", (), base_steps)]
+            )
+        # Schema with NO base constructor MUST be rejected!
+        bad_schema = DatatypeSchema("NoBase", (ConstructorSpec("node", (True, True)),))
+        with self.assertRaises(VerificationError):
+            k.certify_by_datatype_induction(
+                "unsound_no_base", mirror(mirror(t_v)), t_v, "t", bad_schema, [InductionCaseProof("node", (sk0.name, sk1.name), step_steps)]
             )
 
 

@@ -5,21 +5,37 @@ from __future__ import annotations
 import unittest
 
 from living_theorem import (
+    App,
+    Const,
     Genome,
+    LIST_SCHEMA,
     LivingTheoremProver,
+    TheoremGoal,
+    Theory,
     Var,
+    build_binary_tree_theory,
     build_boolean_theory,
+    build_category_monad_theory,
+    build_commutative_ring_polynomials_theory,
     build_group_theory,
+    build_involutive_monoid_theory,
+    build_kleene_semiring_theory,
+    build_list_algebra_theory,
+    build_mega_unified_theory,
+    build_peano_exponentiation_theory,
     build_peano_induction_theory,
     build_peano_theory,
+    build_quasigroup_loop_theory,
     build_ring_theory,
     build_ski_theory,
     build_tptp_boo001_conditional,
     build_tptp_grp002,
     build_tptp_lat001,
     build_tptp_rng001,
+    build_tptp_tarski_single_axiom,
     e,
     equation_key,
+    given_clause_complete,
     inv,
     mul,
 )
@@ -127,6 +143,7 @@ class TestLivingTheoremProver(unittest.TestCase):
             build_tptp_rng001,
             build_tptp_boo001_conditional,
             build_tptp_lat001,
+            build_tptp_tarski_single_axiom,
         ):
             th = builder()
             g = Genome(max_search_steps=700, max_lemmas=26, max_lemma_size=16, max_term_size=26)
@@ -138,6 +155,78 @@ class TestLivingTheoremProver(unittest.TestCase):
                 f"{th.name} did not solve 100% of goals!",
             )
             self.assertTrue(all(a.unroll_verified for a in attempts))
+
+    def test_cold_list_rev_rev_via_boyer_moore_auto_conjecturing(self) -> None:
+        h, xs, ys = Var("h"), Var("xs"), Var("ys")
+        nil = Const("nil")
+        cons = lambda a, b: App("cons", (a, b))
+        append = lambda a, b: App("append", (a, b))
+        rev = lambda a: App("rev", (a,))
+        th = Theory(
+            name="ListReverseCold",
+            axioms=(
+                ("app_nil", append(nil, ys), ys),
+                ("app_cons", append(cons(h, xs), ys), cons(h, append(xs, ys))),
+                ("rev_nil", rev(nil), nil),
+                ("rev_cons", rev(cons(h, xs)), append(rev(xs), cons(h, nil))),
+            ),
+            constants=(nil,),
+            unary_ops=("rev",),
+            binary_ops=("cons", "append"),
+            goals=(TheoremGoal("rev_rev_cold", rev(rev(xs)), xs, 4, "COLD rev(rev(xs)) = xs"),),
+            datatype_schemas=(LIST_SCHEMA,),
+        )
+        prover = LivingTheoremProver(th, Genome(max_search_steps=500, max_lemmas=20, max_lemma_size=16), seed=0)
+        att = prover.prove(th.goals[0], learn=True, verify_unroll=True)
+        self.assertTrue(att.solved)
+        self.assertTrue(att.unroll_verified)
+        # Must have autonomously conjectured and verified the helper rev(x ++ (y :: nil)) = y :: rev(x)!
+        auto_conjs = [nm for nm in prover.proven_theorems if nm.startswith("auto_conj_")]
+        self.assertGreaterEqual(len(auto_conjs), 1)
+
+    def test_multi_datatype_lists_trees_and_peano_power_world(self) -> None:
+        for builder in (build_list_algebra_theory, build_binary_tree_theory, build_peano_exponentiation_theory):
+            th = builder()
+            g = Genome(max_search_steps=700, max_lemmas=28, max_lemma_size=16, max_term_size=28)
+            prover = LivingTheoremProver(th, g, seed=0)
+            atts, _ = prover.train_curriculum(verify_unroll=True)
+            self.assertEqual(sum(a.solved for a in atts), len(th.goals), f"{th.name} missed a goal!")
+
+    def test_extended_algebra_domains_and_36_axiom_mega_brain(self) -> None:
+        for builder in (
+            build_commutative_ring_polynomials_theory,
+            build_involutive_monoid_theory,
+            build_category_monad_theory,
+            build_kleene_semiring_theory,
+            build_quasigroup_loop_theory,
+            build_mega_unified_theory,
+        ):
+            th = builder()
+            g = Genome(max_search_steps=700, max_lemmas=28, max_lemma_size=16, max_term_size=28)
+            prover = LivingTheoremProver(th, g, seed=0)
+            atts, _ = prover.train_curriculum(verify_unroll=True)
+            self.assertEqual(sum(a.solved for a in atts), len(th.goals), f"{th.name} missed a goal!")
+            self.assertTrue(all(a.unroll_verified for a in atts))
+
+    def test_cold_zero_hint_boolean_ring_commutativity(self) -> None:
+        x, y = Var("x"), Var("y")
+        th = build_tptp_rng001()
+        prover = LivingTheoremProver(th, Genome(), seed=0)
+        _, steps = given_clause_complete(
+            prover.kernel,
+            prover.kernel.axioms,
+            target_goal=(mul(x, y), mul(y, x)),
+            max_given=140,
+            max_clause_size=20,
+            max_overlap_size=20,
+            max_time_sec=8.0,
+            name_prefix="rsup",
+        )
+        self.assertIsNotNone(steps)
+        assert steps is not None
+        thm = prover.kernel.certify("rng001_cold", mul(x, y), mul(y, x), steps)
+        unrolled = prover.kernel.unroll_to_axioms(thm)
+        self.assertGreaterEqual(len(unrolled), 20)
 
     def test_zero_goal_autonomous_discovery_rediscovers_group_laws_and_inter_reduces(self) -> None:
         th = build_group_theory()

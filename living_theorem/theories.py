@@ -15,7 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
-from .kernel import App, ConditionalRule, Const, Term, Var
+from .kernel import App, ConditionalRule, Const, ConstructorSpec, DatatypeSchema, Term, Var
 
 # Convenient term constructors
 x, y, z, w = Var("x"), Var("y"), Var("z"), Var("w")
@@ -87,7 +87,8 @@ class Theory:
     binary_ops: Tuple[str, ...]
     goals: Tuple[TheoremGoal, ...]
     conditional_rules: Tuple[ConditionalRule, ...] = ()
-    induction_schema: Optional[Tuple[Const, str]] = None  # e.g. (Const("0"), "S") for Nat induction
+    induction_schema: Optional[Tuple[Const, str]] = None  # Legacy unary Nat induction (Const("0"), "S")
+    datatype_schemas: Tuple[DatatypeSchema, ...] = ()     # Generalized multi-constructor schemas (Nat, List, BinTree, ...)
 
 
 def build_group_theory() -> Theory:

@@ -133,6 +133,20 @@ class App(Term):
             return _bin("∨")
         if self.op == "and" and len(self.args) == 2:
             return _bin("∧")
+        if self.op == "ldiv" and len(self.args) == 2:
+            return _bin("\\")
+        if self.op == "rdiv" and len(self.args) == 2:
+            return _bin("/")
+        if self.op == "sheffer" and len(self.args) == 2:
+            return _bin("↑")
+        if self.op == "comp" and len(self.args) == 2:
+            return _bin("∘")
+        if self.op == "pow" and len(self.args) == 2:
+            return _bin("^")
+        if self.op == "append" and len(self.args) == 2:
+            return _bin("++")
+        if self.op == "cons" and len(self.args) == 2:
+            return _bin("::")
         if self.op == "ap" and len(self.args) == 2:
             l, r = self.args[0], self.args[1]
             l_s = f"({l})" if isinstance(l, App) and l.op != "ap" else str(l)
@@ -143,6 +157,16 @@ class App(Term):
             if isinstance(inner, App) and len(inner.args) >= 2:
                 return f"({inner})⁻¹"
             return f"{inner}⁻¹"
+        if self.op == "dag" and len(self.args) == 1:
+            inner = self.args[0]
+            if isinstance(inner, App) and len(inner.args) >= 2:
+                return f"({inner})†"
+            return f"{inner}†"
+        if self.op == "star" and len(self.args) == 1:
+            inner = self.args[0]
+            if isinstance(inner, App) and len(inner.args) >= 2:
+                return f"({inner})*"
+            return f"{inner}*"
         if self.op == "neg" and len(self.args) == 1:
             inner = self.args[0]
             if isinstance(inner, App) and len(inner.args) >= 2:
@@ -225,6 +249,140 @@ def unify(t1: Term, t2: Term) -> Optional[Dict[str, Term]]:
     return subst
 
 
+def anti_unify(t1: Term, t2: Term) -> Tuple[Term, Dict[str, Term], Dict[str, Term]]:
+    """Plotkin (1970) first-order Least General Generalization (anti-unification).
+
+    Returns `(lgg, subst1, subst2)` such that:
+      - `lgg.substitute(subst1) == t1`
+      - `lgg.substitute(subst2) == t2`
+    Identical mismatch pairs `(a, b)` share the same fresh variable, preserving structural sharing!
+    """
+    pair_to_var: Dict[Tuple[Term, Term], Var] = {}
+    s1: Dict[str, Term] = {}
+    s2: Dict[str, Term] = {}
+    names = ["x", "y", "z", "w", "u", "v"]
+
+    def _walk(a: Term, b: Term) -> Term:
+        if a == b:
+            return a
+        if isinstance(a, App) and isinstance(b, App) and a.op == b.op and len(a.args) == len(b.args):
+            return App(a.op, tuple(_walk(aa, ba) for aa, ba in zip(a.args, b.args)))
+        key = (a, b)
+        existing = pair_to_var.get(key)
+        if existing is not None:
+            return existing
+        idx = len(pair_to_var)
+        vname = names[idx] if idx < len(names) else f"g{idx}"
+        v = Var(vname)
+        pair_to_var[key] = v
+        s1[vname] = a
+        s2[vname] = b
+        return v
+
+    lgg = _walk(t1, t2)
+    return lgg, s1, s2
+
+
+# Default well-founded operator precedence for Lexicographic Path Ordering (LPO).
+# Higher rank means "push inward / eliminate first": e.g., inv > mul gives (x*y)⁻¹ > y⁻¹ * x⁻¹,
+# mul > add gives x*(y+z) > x*y + x*z, rev > append > cons gives rev(x++y) > rev(y)++rev(x)!
+_DEFAULT_LPO_RANK: Dict[str, int] = {
+    "pow": 95,
+    "inv": 90,
+    "dag": 90,
+    "neg": 88,
+    "not": 88,
+    "star": 86,
+    "rev": 85,
+    "mirror": 85,
+    "inorder": 84,
+    "len": 82,
+    "size": 82,
+    "map": 80,
+    "ldiv": 76,
+    "rdiv": 76,
+    "sheffer": 74,
+    "mul": 70,
+    "and": 68,
+    "comp": 66,
+    "ap": 64,
+    "append": 60,
+    "add": 55,
+    "or": 52,
+    "node": 40,
+    "cons": 38,
+    "S": 35,
+}
+
+
+def _symbol_rank(term: Term, precedence: Optional[Dict[str, int]] = None) -> Tuple[int, str]:
+    prec = _DEFAULT_LPO_RANK if precedence is None else precedence
+    if isinstance(term, App):
+        if term.op in prec:
+            return (prec[term.op], term.op)
+        # Unknown unary ops default above binary ops so unary maps push inward naturally
+        return (75 if len(term.args) == 1 else 50, term.op)
+    if isinstance(term, Const):
+        return (10, term.name)
+    return (0, "")
+
+
+def lpo_greater(s: Term, t: Term, precedence: Optional[Dict[str, int]] = None) -> bool:
+    """Kamin–Lévy Lexicographic Path Ordering (LPO): strict well-founded termination order `s >_LPO t`.
+
+    Guarantees termination of ANY rewrite system where every rule satisfies `lpo_greater(lhs, rhs)`!
+    """
+    if s == t:
+        return False
+    if isinstance(s, Var):
+        return False
+    if isinstance(t, Var):
+        return _occurs(t.name, s)
+    if isinstance(s, Const):
+        if isinstance(t, Const):
+            return _symbol_rank(s, precedence) > _symbol_rank(t, precedence)
+        return False
+
+    assert isinstance(s, App)
+    # Case 1: Some subterm s_i >=_LPO t
+    for sa in s.args:
+        if sa == t or lpo_greater(sa, t, precedence):
+            return True
+
+    if isinstance(t, Const):
+        return _symbol_rank(s, precedence) > _symbol_rank(t, precedence)
+
+    assert isinstance(t, App)
+    rs = _symbol_rank(s, precedence)
+    rt = _symbol_rank(t, precedence)
+
+    # Case 2: root(s) > root(t) and s >_LPO t_j for all j
+    if rs > rt:
+        return all(lpo_greater(s, ta, precedence) for ta in t.args)
+
+    # Case 3: root(s) == root(t), lex-greater args, and s >_LPO t_j for all remaining j
+    if s.op == t.op and len(s.args) == len(t.args):
+        if not all(lpo_greater(s, ta, precedence) for ta in t.args):
+            return False
+        for sa, ta in zip(s.args, t.args):
+            if sa != ta:
+                return lpo_greater(sa, ta, precedence)
+    return False
+
+
+def orient_equation_lpo(
+    lhs: Term,
+    rhs: Term,
+    precedence: Optional[Dict[str, int]] = None,
+) -> Optional[Tuple[Term, Term]]:
+    """Orient `lhs = rhs` into a guaranteed-terminating LPO direction `(big, small)`, or None if incomparable."""
+    if set(rhs.variables()) <= set(lhs.variables()) and lpo_greater(lhs, rhs, precedence):
+        return (lhs, rhs)
+    if set(lhs.variables()) <= set(rhs.variables()) and lpo_greater(rhs, lhs, precedence):
+        return (rhs, lhs)
+    return None
+
+
 def canonicalize_equation(lhs: Term, rhs: Term) -> Tuple[Term, Term]:
     """Alpha-rename variables deterministically to (x, y, z, w, v0, ...) for canonical deduplication."""
     names = ["x", "y", "z", "w", "u", "v"]
@@ -281,6 +439,31 @@ class ConditionalProof:
 
 
 @dataclass(frozen=True)
+class ConstructorSpec:
+    """Constructor specification for a structural inductive datatype (e.g. Nat, List, BinTree)."""
+
+    name: str
+    arg_is_recursive: Tuple[bool, ...] = ()  # () = base const; (True,) = S(n); (False, True) = cons(h, t); (True, True) = node(l, r)
+
+
+@dataclass(frozen=True)
+class DatatypeSchema:
+    """Multi-constructor algebraic datatype induction schema (generalizes Nat, List, BinTree, etc.)."""
+
+    name: str
+    constructors: Tuple[ConstructorSpec, ...]
+
+
+@dataclass(frozen=True)
+class InductionCaseProof:
+    """Verified witness for one constructor branch of a generalized structural induction proof."""
+
+    constructor_name: str
+    skolem_names: Tuple[str, ...]
+    steps: Tuple[ProofStep, ...]
+
+
+@dataclass(frozen=True)
 class InductionProof:
     """Explicit Skolem-isolated witness for structural induction on `ind_var`."""
 
@@ -290,6 +473,15 @@ class InductionProof:
     skolem_name: str
     base_steps: Tuple[ProofStep, ...]
     ind_steps: Tuple[ProofStep, ...]
+
+
+@dataclass(frozen=True)
+class MultiInductionProof:
+    """Explicit Skolem-isolated witness for generalized multi-constructor structural induction."""
+
+    ind_var: str
+    schema: DatatypeSchema
+    cases: Tuple[InductionCaseProof, ...]
 
 
 @dataclass(frozen=True)
@@ -303,9 +495,10 @@ class CertifiedTheorem:
     steps: Tuple[ProofStep, ...] = ()
     born_epoch: int = 0
     origin: str = "axiom"            # "axiom", "goal_proof", "egraph_proof", "critical_pair", "induction:...", "conditional:..."
-    primitive_step_count: int = 0    # Length when fully unrolled to bare axioms (or base+step count for induction)
+    primitive_step_count: int = 0    # Length when fully unrolled to bare axioms (or total induction steps)
     conditional_proof: Optional[ConditionalProof] = None
     induction_proof: Optional[InductionProof] = None
+    multi_induction_proof: Optional[MultiInductionProof] = None
 
     def __str__(self) -> str:
         return f"{self.name}: {self.lhs} = {self.rhs}"
@@ -603,6 +796,139 @@ class EquationalKernel:
             self._certified[name] = thm
         return thm
 
+    def make_datatype_case_kernel(
+        self,
+        lhs: Term,
+        rhs: Term,
+        ind_var: str,
+        ctor: ConstructorSpec,
+        *,
+        skolem_names: Optional[Tuple[str, ...]] = None,
+    ) -> Tuple["EquationalKernel", Term, Tuple[str, ...], List[CertifiedTheorem]]:
+        """Build a Skolem-isolated child kernel for ONE constructor branch of a `DatatypeSchema`.
+
+        Creates fresh `Const` Skolems for every constructor argument and adds `IH_0, IH_1, ...`
+        ONLY for recursive argument positions (`arg_is_recursive[i] == True`).
+        """
+        arity = len(ctor.arg_is_recursive)
+        if arity == 0:
+            child = EquationalKernel(
+                [(a.name, a.lhs, a.rhs) for a in self._axioms.values()],
+                conditional_rules=list(self._conditional_rules.values()),
+            )
+            for k, v in self._certified.items():
+                child._certified[k] = v
+            return child, Const(ctor.name), (), []
+
+        names = (
+            skolem_names
+            if skolem_names is not None
+            else tuple(f"__ind_{ind_var}_{ctor.name}_{i}" for i in range(arity))
+        )
+        if len(names) != arity or len(set(names)) != arity:
+            raise VerificationError(f"Invalid Skolem names {names} for constructor '{ctor.name}' (arity {arity})")
+        for sk_name in names:
+            if _contains_const(lhs, sk_name) or _contains_const(rhs, sk_name):
+                raise VerificationError(f"Skolem constant '{sk_name}' already occurs in target equation")
+            for existing in self._certified.values():
+                if _contains_const(existing.lhs, sk_name) or _contains_const(existing.rhs, sk_name):
+                    raise VerificationError(f"Skolem constant '{sk_name}' already occurs in rule '{existing.name}'")
+
+        child = EquationalKernel(
+            [(a.name, a.lhs, a.rhs) for a in self._axioms.values()],
+            conditional_rules=list(self._conditional_rules.values()),
+        )
+        for k, v in self._certified.items():
+            child._certified[k] = v
+
+        sk_consts = tuple(Const(sn) for sn in names)
+        ctor_term: Term = App(ctor.name, sk_consts)
+        ih_rules: List[CertifiedTheorem] = []
+        ih_idx = 0
+        for sk_c, is_rec in zip(sk_consts, ctor.arg_is_recursive):
+            if is_rec:
+                ih_name = f"IH_{ih_idx}"
+                ih_thm = CertifiedTheorem(
+                    name=ih_name,
+                    lhs=lhs.substitute({ind_var: sk_c}),
+                    rhs=rhs.substitute({ind_var: sk_c}),
+                    is_axiom=True,
+                    steps=(),
+                    born_epoch=0,
+                    origin="induction_hypothesis",
+                    primitive_step_count=1,
+                )
+                child._certified[ih_name] = ih_thm
+                ih_rules.append(ih_thm)
+                ih_idx += 1
+        return child, ctor_term, names, ih_rules
+
+    def certify_by_datatype_induction(
+        self,
+        name: str,
+        lhs: Term,
+        rhs: Term,
+        ind_var: str,
+        schema: DatatypeSchema,
+        case_proofs: Sequence[InductionCaseProof],
+        *,
+        born_epoch: int = 0,
+        register: bool = True,
+    ) -> CertifiedTheorem:
+        """Mechanically check EVERY constructor branch of a generalized structural induction proof."""
+        if ind_var not in lhs.variables() and ind_var not in rhs.variables():
+            raise VerificationError(f"Induction variable '{ind_var}' does not appear in '{lhs} = {rhs}'")
+        if not schema.constructors:
+            raise VerificationError(f"DatatypeSchema '{schema.name}' has no constructors")
+        if not any(len(c.arg_is_recursive) == 0 for c in schema.constructors):
+            raise VerificationError(f"DatatypeSchema '{schema.name}' has no base constructor (unsound!)")
+
+        by_ctor = {cp.constructor_name: cp for cp in case_proofs}
+        if len(by_ctor) != len(schema.constructors):
+            raise VerificationError(
+                f"Induction over '{schema.name}' requires {len(schema.constructors)} cases, got {len(case_proofs)}"
+            )
+
+        prim_total = 0
+        checked_cases: List[InductionCaseProof] = []
+        for ctor in schema.constructors:
+            cp = by_ctor.get(ctor.name)
+            if cp is None:
+                raise VerificationError(f"Missing induction branch for constructor '{ctor.name}'")
+            child, ctor_term, sk_names, _ = self.make_datatype_case_kernel(
+                lhs, rhs, ind_var, ctor, skolem_names=cp.skolem_names if cp.skolem_names else None
+            )
+            c_lhs = lhs.substitute({ind_var: ctor_term})
+            c_rhs = rhs.substitute({ind_var: ctor_term})
+            cur = c_lhs
+            for st in cp.steps:
+                cur = child.apply_step(cur, st)
+                prim_total += max(1, child._certified[st.rule_name].primitive_step_count)
+            if cur != c_rhs:
+                raise VerificationError(
+                    f"Induction branch '{ctor.name}' for '{name}' ended at '{cur}', expected '{c_rhs}'"
+                )
+            checked_cases.append(InductionCaseProof(ctor.name, sk_names, tuple(cp.steps)))
+
+        thm = CertifiedTheorem(
+            name=name,
+            lhs=lhs,
+            rhs=rhs,
+            is_axiom=False,
+            steps=(),
+            born_epoch=born_epoch,
+            origin=f"induction:{schema.name}:{ind_var}",
+            primitive_step_count=max(1, prim_total),
+            multi_induction_proof=MultiInductionProof(
+                ind_var=ind_var,
+                schema=schema,
+                cases=tuple(checked_cases),
+            ),
+        )
+        if register:
+            self._certified[name] = thm
+        return thm
+
     def verify(self, thm: CertifiedTheorem) -> bool:
         """Re-verify an already-constructed theorem from scratch (raises VerificationError on failure)."""
         if thm.is_axiom:
@@ -621,6 +947,25 @@ class EquationalKernel:
             )
             if checked.lhs != thm.lhs or checked.rhs != thm.rhs:
                 raise VerificationError(f"Conditional conclusion mismatch for '{thm.name}'")
+            return True
+        if thm.multi_induction_proof is not None:
+            mip = thm.multi_induction_proof
+            view = EquationalKernel(
+                [(a.name, a.lhs, a.rhs) for a in self._axioms.values()],
+                conditional_rules=list(self._conditional_rules.values()),
+            )
+            for k, v in self._certified.items():
+                if k != thm.name:
+                    view._certified[k] = v
+            view.certify_by_datatype_induction(
+                thm.name,
+                thm.lhs,
+                thm.rhs,
+                mip.ind_var,
+                mip.schema,
+                mip.cases,
+                register=False,
+            )
             return True
         if thm.induction_proof is not None:
             ip = thm.induction_proof
@@ -709,6 +1054,22 @@ class EquationalKernel:
 
     def format_proof(self, thm: CertifiedTheorem) -> str:
         """Render a clean, human-readable mathematical proof with rule provenance."""
+        if thm.multi_induction_proof is not None:
+            mip = thm.multi_induction_proof
+            lines = [
+                f"Theorem {thm.name}:  {thm.lhs} = {thm.rhs}",
+                f"  [origin={thm.origin}, epoch={thm.born_epoch}, branches={len(mip.cases)}]",
+            ]
+            for cp, ctor in zip(mip.cases, mip.schema.constructors):
+                ctor_t: Term = Const(ctor.name) if not cp.skolem_names else App(ctor.name, tuple(Const(s) for s in cp.skolem_names))
+                b_lhs = thm.lhs.substitute({mip.ind_var: ctor_t})
+                lines.append(f"  Branch ({mip.ind_var} = {ctor_t}):")
+                lines.append(f"    {b_lhs}")
+                for st in cp.steps:
+                    arrow = "→" if st.direction == 1 else "←"
+                    pos_s = "root" if not st.position else ".".join(map(str, st.position))
+                    lines.append(f"  = {st.result_term}    by {st.rule_name} ({arrow}) @ {pos_s}")
+            return "\n".join(lines)
         if thm.induction_proof is not None:
             ip = thm.induction_proof
             b_lhs = thm.lhs.substitute({ip.ind_var: ip.base_const})

@@ -20,6 +20,7 @@ import numpy as np
 from benchmarks.baselines import NeuralReinforceGuidingMLP
 from living_theorem import (
     Genome,
+    LivingTheoremCortex,
     LivingTheoremProver,
     build_group_theory,
     encode_proof_state,
@@ -53,24 +54,24 @@ def _run_one(kind: str, seed: int) -> Dict[str, Any]:
         n_lemmas = sum(not n.is_pinned for n in prover.cortex.rules.values())
         n_macros = len(prover.cortex.macros)
     elif kind == "LivingTheorem (- Sleep Lemmas)":
-        g = Genome(use_sleep_lemmas=False, use_macro_tactics=False)
+        g = Genome(use_sleep_lemmas=False, use_macro_tactics=False, use_egraph=False, use_superposition=False)
         prover = LivingTheoremProver(th, g, seed=seed)
         atts, _ = prover.train_curriculum(verify_unroll=True)
         mem = prover.cortex.memory_bytes()
         n_lemmas = 0
         n_macros = 0
     elif kind == "Flat Bare-Axiom Search":
-        g = Genome(use_sleep_lemmas=False, use_macro_tactics=False, use_cortical_guidance=False)
+        g = Genome(use_sleep_lemmas=False, use_macro_tactics=False, use_cortical_guidance=False, use_egraph=False, use_superposition=False)
         prover = LivingTheoremProver(th, g, seed=seed)
         atts, _ = prover.train_curriculum(verify_unroll=True)
         mem = prover.cortex.memory_bytes()
         n_lemmas = 0
         n_macros = 0
     elif kind == "Gradient MLP-REINFORCE (AdamW)":
-        g = Genome(use_sleep_lemmas=False, use_macro_tactics=False, use_cortical_guidance=False)
+        g = Genome(use_sleep_lemmas=False, use_macro_tactics=False, use_cortical_guidance=False, use_egraph=False, use_superposition=False)
         prover = LivingTheoremProver(th, g, seed=seed)
         action_keys = [(ax.name, d) for ax in prover.kernel.axioms for d in (1, -1)]
-        mlp = NeuralReinforceGuidingMLP(18, action_keys, hidden_dim=64, lr=3e-3, seed=seed)
+        mlp = NeuralReinforceGuidingMLP(LivingTheoremCortex.STATE_DIM, action_keys, hidden_dim=64, lr=3e-3, seed=seed)
         atts = []
         for gl in th.goals:
             att = prover.prove(gl, learn=False, verify_unroll=True, custom_scorer=mlp.score_action)

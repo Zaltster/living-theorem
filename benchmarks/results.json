@@ -4,12 +4,12 @@
     "solved_std": 0.0,
     "deep_mean": 8.0,
     "t4_mean": 4.0,
-    "exp_mean": 218.0,
-    "comp_mean": 8.032291666666666,
-    "max_bare": 98,
-    "ms_mean": 280.77624179422855,
-    "kb": 5.85546875,
-    "lemmas_mean": 11.0,
+    "exp_mean": 345.0,
+    "comp_mean": 8.356994047619047,
+    "max_bare": 86,
+    "ms_mean": 601.1223664041609,
+    "kb": 7.61328125,
+    "lemmas_mean": 7.0,
     "macros_mean": 7.0,
     "seed0": {
       "kind": "LivingTheorem (Full)",
@@ -17,12 +17,12 @@
       "solved": 16,
       "solved_deep": 8,
       "solved_t4": 4,
-      "total_expansions": 218,
-      "avg_compression": 8.032291666666666,
-      "max_bare_axiom_steps": 98,
-      "elapsed_ms": 296.9304170110263,
-      "bytes": 5996,
-      "lemmas": 11,
+      "total_expansions": 345,
+      "avg_compression": 8.356994047619047,
+      "max_bare_axiom_steps": 86,
+      "elapsed_ms": 585.101000033319,
+      "bytes": 7796,
+      "lemmas": 7,
       "macros": 7,
       "per_goal": {
         "idemp_inv_prod": {
@@ -35,13 +35,13 @@
           "solved": true,
           "steps": 7,
           "bare": 7,
-          "exp": 101
+          "exp": 97
         },
         "left_id": {
           "solved": true,
           "steps": 4,
           "bare": 10,
-          "exp": 16
+          "exp": 10
         },
         "inv_id": {
           "solved": true,
@@ -52,38 +52,38 @@
         "double_inv": {
           "solved": true,
           "steps": 5,
-          "bare": 26,
-          "exp": 19
+          "bare": 14,
+          "exp": 22
         },
         "cancel_r": {
           "solved": true,
           "steps": 3,
           "bare": 3,
-          "exp": 5
+          "exp": 2
         },
         "cancel_l": {
           "solved": true,
           "steps": 3,
           "bare": 18,
-          "exp": 4
+          "exp": 3
         },
         "cancel_l_inv": {
           "solved": true,
           "steps": 2,
-          "bare": 44,
+          "bare": 32,
           "exp": 2
         },
         "inv_swap_cancel": {
           "solved": true,
           "steps": 3,
-          "bare": 5,
+          "bare": 34,
           "exp": 4
         },
         "socks_and_shoes": {
           "solved": true,
-          "steps": 3,
+          "steps": 7,
           "bare": 24,
-          "exp": 10
+          "exp": 158
         },
         "conjugate_id": {
           "solved": true,
@@ -94,7 +94,7 @@
         "sandwich_cancel": {
           "solved": true,
           "steps": 2,
-          "bare": 4,
+          "bare": 33,
           "exp": 2
         },
         "triple_inv": {
@@ -106,19 +106,19 @@
         "conjugate_inv": {
           "solved": true,
           "steps": 4,
-          "bare": 75,
-          "exp": 4
+          "bare": 63,
+          "exp": 5
         },
         "conjugate_mul": {
           "solved": true,
           "steps": 5,
           "bare": 22,
-          "exp": 25
+          "exp": 14
         },
         "commutator_inv": {
           "solved": true,
           "steps": 4,
-          "bare": 98,
+          "bare": 86,
           "exp": 9
         }
       }
@@ -129,12 +129,12 @@
     "solved_std": 0.0,
     "deep_mean": 8.0,
     "t4_mean": 4.0,
-    "exp_mean": 218.0,
-    "comp_mean": 8.032291666666666,
-    "max_bare": 98,
-    "ms_mean": 278.13011680264026,
-    "kb": 5.85546875,
-    "lemmas_mean": 11.0,
+    "exp_mean": 345.0,
+    "comp_mean": 8.356994047619047,
+    "max_bare": 86,
+    "ms_mean": 624.4558500009589,
+    "kb": 7.61328125,
+    "lemmas_mean": 7.0,
     "macros_mean": 7.0,
     "seed0": {
       "kind": "LivingTheorem (- Active Forget)",
@@ -142,12 +142,12 @@
       "solved": 16,
       "solved_deep": 8,
       "solved_t4": 4,
-      "total_expansions": 218,
-      "avg_compression": 8.032291666666666,
-      "max_bare_axiom_steps": 98,
-      "elapsed_ms": 274.5322919799946,
-      "bytes": 5996,
-      "lemmas": 11,
+      "total_expansions": 345,
+      "avg_compression": 8.356994047619047,
+      "max_bare_axiom_steps": 86,
+      "elapsed_ms": 605.8288750355132,
+      "bytes": 7796,
+      "lemmas": 7,
       "macros": 7,
       "per_goal": {
         "idemp_inv_prod": {
@@ -160,13 +160,13 @@
           "solved": true,
           "steps": 7,
           "bare": 7,
-          "exp": 101
+          "exp": 97
         },
         "left_id": {
           "solved": true,
           "steps": 4,
           "bare": 10,
-          "exp": 16
+          "exp": 10
         },
         "inv_id": {
           "solved": true,
@@ -177,38 +177,38 @@
         "double_inv": {
           "solved": true,
           "steps": 5,
-          "bare": 26,
-          "exp": 19
+          "bare": 14,
+          "exp": 22
         },
         "cancel_r": {
           "solved": true,
           "steps": 3,
           "bare": 3,
-          "exp": 5
+          "exp": 2
         },
         "cancel_l": {
           "solved": true,
           "steps": 3,
           "bare": 18,
-          "exp": 4
+          "exp": 3
         },
         "cancel_l_inv": {
           "solved": true,
           "steps": 2,
-          "bare": 44,
+          "bare": 32,
           "exp": 2
         },
         "inv_swap_cancel": {
           "solved": true,
           "steps": 3,
-          "bare": 5,
+          "bare": 34,
           "exp": 4
         },
         "socks_and_shoes": {
           "solved": true,
-          "steps": 3,
+          "steps": 7,
           "bare": 24,
-          "exp": 10
+          "exp": 158
         },
         "conjugate_id": {
           "solved": true,
@@ -219,7 +219,7 @@
         "sandwich_cancel": {
           "solved": true,
           "steps": 2,
-          "bare": 4,
+          "bare": 33,
           "exp": 2
         },
         "triple_inv": {
@@ -231,19 +231,19 @@
         "conjugate_inv": {
           "solved": true,
           "steps": 4,
-          "bare": 75,
-          "exp": 4
+          "bare": 63,
+          "exp": 5
         },
         "conjugate_mul": {
           "solved": true,
           "steps": 5,
           "bare": 22,
-          "exp": 25
+          "exp": 14
         },
         "commutator_inv": {
           "solved": true,
           "steps": 4,
-          "bare": 98,
+          "bare": 86,
           "exp": 9
         }
       }
@@ -254,12 +254,12 @@
     "solved_std": 0.0,
     "deep_mean": 8.0,
     "t4_mean": 4.0,
-    "exp_mean": 214.0,
-    "comp_mean": 15.50625,
-    "max_bare": 221,
-    "ms_mean": 195.32778339926153,
-    "kb": 1.75,
-    "lemmas_mean": 11.0,
+    "exp_mean": 540.0,
+    "comp_mean": 12.993154761904762,
+    "max_bare": 179,
+    "ms_mean": 798.9951001945883,
+    "kb": 1.25,
+    "lemmas_mean": 7.0,
     "macros_mean": 0.0,
     "seed0": {
       "kind": "LivingTheorem (- Cortical TD)",
@@ -267,12 +267,12 @@
       "solved": 16,
       "solved_deep": 8,
       "solved_t4": 4,
-      "total_expansions": 214,
-      "avg_compression": 15.506250000000001,
-      "max_bare_axiom_steps": 221,
-      "elapsed_ms": 196.102958987467,
-      "bytes": 1792,
-      "lemmas": 11,
+      "total_expansions": 540,
+      "avg_compression": 12.993154761904762,
+      "max_bare_axiom_steps": 179,
+      "elapsed_ms": 803.1347080250271,
+      "bytes": 1280,
+      "lemmas": 7,
       "macros": 0,
       "per_goal": {
         "idemp_inv_prod": {
@@ -285,13 +285,13 @@
           "solved": true,
           "steps": 7,
           "bare": 7,
-          "exp": 102
+          "exp": 97
         },
         "left_id": {
           "solved": true,
           "steps": 4,
           "bare": 10,
-          "exp": 16
+          "exp": 10
         },
         "inv_id": {
           "solved": true,
@@ -302,14 +302,14 @@
         "double_inv": {
           "solved": true,
           "steps": 5,
-          "bare": 26,
-          "exp": 19
+          "bare": 14,
+          "exp": 33
         },
         "cancel_r": {
           "solved": true,
           "steps": 3,
           "bare": 3,
-          "exp": 5
+          "exp": 3
         },
         "cancel_l": {
           "solved": true,
@@ -320,20 +320,20 @@
         "cancel_l_inv": {
           "solved": true,
           "steps": 2,
-          "bare": 44,
+          "bare": 32,
           "exp": 2
         },
         "inv_swap_cancel": {
           "solved": true,
           "steps": 3,
-          "bare": 46,
+          "bare": 34,
           "exp": 4
         },
         "socks_and_shoes": {
           "solved": true,
-          "steps": 3,
-          "bare": 65,
-          "exp": 10
+          "steps": 7,
+          "bare": 55,
+          "exp": 344
         },
         "conjugate_id": {
           "solved": true,
@@ -344,31 +344,31 @@
         "sandwich_cancel": {
           "solved": true,
           "steps": 2,
-          "bare": 4,
+          "bare": 33,
           "exp": 2
         },
         "triple_inv": {
           "solved": true,
           "steps": 2,
-          "bare": 130,
+          "bare": 110,
           "exp": 2
         },
         "conjugate_inv": {
           "solved": true,
           "steps": 4,
-          "bare": 157,
-          "exp": 4
+          "bare": 125,
+          "exp": 5
         },
         "conjugate_mul": {
           "solved": true,
           "steps": 5,
           "bare": 22,
-          "exp": 25
+          "exp": 15
         },
         "commutator_inv": {
           "solved": true,
           "steps": 4,
-          "bare": 221,
+          "bare": 179,
           "exp": 4
         }
       }
@@ -379,11 +379,11 @@
     "solved_std": 0.0,
     "deep_mean": 3.0,
     "t4_mean": 0.0,
-    "exp_mean": 4172.0,
+    "exp_mean": 4124.0,
     "comp_mean": 1.0,
     "max_bare": 10,
-    "ms_mean": 1523.8455498008989,
-    "kb": 4.4296875,
+    "ms_mean": 1753.7462417967618,
+    "kb": 6.13671875,
     "lemmas_mean": 0.0,
     "macros_mean": 0.0,
     "seed0": {
@@ -392,11 +392,11 @@
       "solved": 8,
       "solved_deep": 3,
       "solved_t4": 0,
-      "total_expansions": 4172,
+      "total_expansions": 4124,
       "avg_compression": 1.0,
       "max_bare_axiom_steps": 10,
-      "elapsed_ms": 1522.240124992095,
-      "bytes": 4536,
+      "elapsed_ms": 1727.5462090037763,
+      "bytes": 6284,
       "lemmas": 0,
       "macros": 0,
       "per_goal": {
@@ -410,19 +410,19 @@
           "solved": true,
           "steps": 7,
           "bare": 7,
-          "exp": 101
+          "exp": 97
         },
         "left_id": {
           "solved": true,
           "steps": 10,
           "bare": 10,
-          "exp": 236
+          "exp": 200
         },
         "inv_id": {
           "solved": true,
           "steps": 8,
           "bare": 8,
-          "exp": 193
+          "exp": 185
         },
         "double_inv": {
           "solved": false,
@@ -504,11 +504,11 @@
     "solved_std": 0.0,
     "deep_mean": 3.0,
     "t4_mean": 0.0,
-    "exp_mean": 4165.4,
+    "exp_mean": 4115.2,
     "comp_mean": 1.0,
     "max_bare": 10,
-    "ms_mean": 1568.4436334180646,
-    "kb": 22.5234375,
+    "ms_mean": 1647.8008331963792,
+    "kb": 24.0234375,
     "lemmas_mean": 0.0,
     "macros_mean": 0.0,
     "seed0": {
@@ -517,11 +517,11 @@
       "solved": 8,
       "solved_deep": 3,
       "solved_t4": 0,
-      "total_expansions": 4172,
+      "total_expansions": 4139,
       "avg_compression": 1.0,
       "max_bare_axiom_steps": 10,
-      "elapsed_ms": 1555.6218749843538,
-      "bytes": 23064,
+      "elapsed_ms": 1846.97741700802,
+      "bytes": 24600,
       "lemmas": 0,
       "macros": 0,
       "per_goal": {
@@ -535,19 +535,19 @@
           "solved": true,
           "steps": 7,
           "bare": 7,
-          "exp": 115
+          "exp": 92
         },
         "left_id": {
           "solved": true,
           "steps": 10,
           "bare": 10,
-          "exp": 223
+          "exp": 221
         },
         "inv_id": {
           "solved": true,
           "steps": 8,
           "bare": 8,
-          "exp": 190
+          "exp": 182
         },
         "double_inv": {
           "solved": false,
@@ -629,10 +629,10 @@
     "solved_std": 0.0,
     "deep_mean": 3.0,
     "t4_mean": 0.0,
-    "exp_mean": 4170.0,
+    "exp_mean": 4135.0,
     "comp_mean": 1.0,
     "max_bare": 10,
-    "ms_mean": 1173.2454086071812,
+    "ms_mean": 1210.1841836003587,
     "kb": 0.375,
     "lemmas_mean": 0.0,
     "macros_mean": 0.0,
@@ -642,10 +642,10 @@
       "solved": 8,
       "solved_deep": 3,
       "solved_t4": 0,
-      "total_expansions": 4170,
+      "total_expansions": 4135,
       "avg_compression": 1.0,
       "max_bare_axiom_steps": 10,
-      "elapsed_ms": 1167.0182090019807,
+      "elapsed_ms": 1199.2908749962226,
       "bytes": 384,
       "lemmas": 0,
       "macros": 0,
@@ -660,19 +660,19 @@
           "solved": true,
           "steps": 7,
           "bare": 7,
-          "exp": 102
+          "exp": 97
         },
         "left_id": {
           "solved": true,
           "steps": 10,
           "bare": 10,
-          "exp": 226
+          "exp": 205
         },
         "inv_id": {
           "solved": true,
           "steps": 8,
           "bare": 8,
-          "exp": 198
+          "exp": 189
         },
         "double_inv": {
           "solved": false,

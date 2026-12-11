@@ -15,7 +15,7 @@ All problems are formalized strictly from their canonical bare axioms (zero shor
 
 from __future__ import annotations
 
-from .kernel import ConditionalRule
+from .kernel import App, ConditionalRule
 from .theories import (
     TheoremGoal,
     Theory,
@@ -178,5 +178,31 @@ def build_tptp_lat001() -> Theory:
         constants=(),
         unary_ops=(),
         binary_ops=("or", "and"),
+        goals=goals,
+    )
+
+
+def build_tptp_tarski_single_axiom() -> Theory:
+    """Tarski (1938) Single-Axiom Abelian Group (TPTP GRP-style minimal single axiom!):
+    ONLY ONE axiom `x / (y / (z / (x / y))) = z` (zero constants, zero 0, zero unary ops!)
+    -> proves right zero `x / (y / y) = x`, uniqueness of zero `x / x = y / y`, double-difference
+    involution `x / (x / y) = y`, and Abelian swap `(x / y) / z = (x / z) / y`!"""
+    rdiv = lambda a, b: App("rdiv", (a, b))
+    axioms = (
+        ("tarski", rdiv(x, rdiv(y, rdiv(z, rdiv(x, y)))), z),
+    )
+    goals = (
+        TheoremGoal("tarski_right_cancel", rdiv(rdiv(x, y), rdiv(z, y)), rdiv(x, z), 1, "(x / y) / (z / y) = x / z"),
+        TheoremGoal("tarski_involution", rdiv(x, rdiv(x, y)), y, 1, "Double subtraction involution: x / (x / y) = y"),
+        TheoremGoal("tarski_id_r", rdiv(x, rdiv(y, y)), x, 2, "Right zero identity: x / (y / y) = x"),
+        TheoremGoal("tarski_self_eq", rdiv(x, x), rdiv(y, y), 2, "Uniqueness of zero: x / x = y / y"),
+        TheoremGoal("tarski_swap", rdiv(rdiv(x, y), z), rdiv(rdiv(x, z), y), 3, "Abelian swap law: (x / y) / z = (x / z) / y"),
+    )
+    return Theory(
+        name="TPTP_Tarski1938_1Axiom",
+        axioms=axioms,
+        constants=(),
+        unary_ops=(),
+        binary_ops=("rdiv",),
         goals=goals,
     )

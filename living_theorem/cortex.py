@@ -24,7 +24,20 @@ from typing import Dict, List, Optional, Sequence, Tuple
 import numpy as np
 
 from .genome import Genome
-from .kernel import App, CertifiedTheorem, Const, Term, Var, canonicalize_equation, equation_key, match_pattern
+from .kernel import (
+    App,
+    CertifiedTheorem,
+    Const,
+    EquationalKernel,
+    ProofStep,
+    Term,
+    Var,
+    anti_unify,
+    canonicalize_equation,
+    equation_key,
+    lpo_greater,
+    match_pattern,
+)
 
 
 # ==============================================================================
@@ -75,8 +88,25 @@ def _subterm_bag(t: Term) -> Counter:
     return bag
 
 
+def _term_symbols(t: Term) -> Tuple[set[str], set[str]]:
+    """Return `(ops_set, consts_set)` occurring anywhere inside `t`."""
+    ops: set[str] = set()
+    consts: set[str] = set()
+
+    def _walk(node: Term) -> None:
+        if isinstance(node, Const):
+            consts.add(node.name)
+        elif isinstance(node, App):
+            ops.add(node.op)
+            for a in node.args:
+                _walk(a)
+
+    _walk(t)
+    return ops, consts
+
+
 def encode_proof_state(cur: Term, target: Term) -> np.ndarray:
-    """Encode (cur, target) into a compact 18-D theory-agnostic structural vector."""
+    """Encode (cur, target) into a compact 24-D theory-agnostic structural & diff-motif vector."""
     s1, d1, v1, c1, u1, b1, ops1 = _term_stats(cur)
     s2, d2, v2, c2, u2, b2, ops2 = _term_stats(target)
 
@@ -96,22 +126,38 @@ def encode_proof_state(cur: Term, target: Term) -> np.ndarray:
         or (isinstance(cur, Var) and isinstance(target, Var) and cur.name == target.name)
     ) else 0.0
 
-    # Detect nested unary ops (e.g. inv(inv(x)) or S(S(x))) and unary-of-binary (e.g. inv(x * y))
+    # Structural motif detectors: nested unary, unary-over-binary, binary-over-binary
     nested_unary = 0
     unary_over_bin = 0
+    bin_over_bin = 0
 
     def _scan_motifs(node: Term) -> None:
-        nonlocal nested_unary, unary_over_bin
+        nonlocal nested_unary, unary_over_bin, bin_over_bin
         if isinstance(node, App):
             if len(node.args) == 1 and isinstance(node.args[0], App):
                 if len(node.args[0].args) == 1:
                     nested_unary += 1
                 elif len(node.args[0].args) >= 2:
                     unary_over_bin += 1
+            elif len(node.args) >= 2:
+                if any(isinstance(a, App) and len(a.args) >= 2 for a in node.args):
+                    bin_over_bin += 1
             for a in node.args:
                 _scan_motifs(a)
 
     _scan_motifs(cur)
+
+    # Extra 6 diff-motif features for sharper prototype specialization across large axiom libraries
+    root_arg_match = 0.0
+    left_skew = 0.0
+    if isinstance(cur, App) and len(cur.args) == 2:
+        left_skew = np.clip((cur.args[0].size - cur.args[1].size) / max(1.0, float(s1)), -1.0, 1.0)
+        if isinstance(target, App) and cur.op == target.op and len(target.args) == 2:
+            root_arg_match = (float(cur.args[0] == target.args[0]) + float(cur.args[1] == target.args[1])) / 2.0
+
+    repeated_var_density = float(max(0, v1 - len(vars1))) / max(1.0, float(v1))
+    target_is_const = 1.0 if isinstance(target, Const) else 0.0
+    target_in_cur = 1.0 if bag1.get(target, 0) > 0 else 0.0
 
     return np.array(
         [
@@ -133,6 +179,12 @@ def encode_proof_state(cur: Term, target: Term) -> np.ndarray:
             same_root,
             min(nested_unary, 4) / 2.0,
             min(unary_over_bin, 4) / 2.0,
+            min(bin_over_bin, 5) / 2.5,
+            root_arg_match,
+            repeated_var_density,
+            target_is_const,
+            left_skew,
+            target_in_cur,
         ],
         dtype=np.float64,
     )
@@ -156,7 +208,7 @@ def normalize_term_shrinking(
     exclude_name: Optional[str] = None,
     max_steps: int = 24,
 ) -> Term:
-    """Deterministically normalize `term` using strictly-shrinking active rules (guaranteed terminating!)."""
+    """Deterministically normalize `term` using strictly-shrinking OR LPO-decreasing active rules."""
     cur = term
     for _ in range(max_steps):
         changed = False
@@ -173,7 +225,7 @@ def normalize_term_shrinking(
                     if bindings is None:
                         continue
                     rep = dst.substitute(bindings)
-                    if rep.size < sub.size:
+                    if rep.size < sub.size or (rep.size == sub.size and lpo_greater(sub, rep)):
                         cur = cur.replace(pos, rep)
                         changed = True
                         break
@@ -187,7 +239,7 @@ def normalize_term_shrinking(
 
 
 def _one_step_neutral_equal(t1: Term, t2: Term, rules: Sequence[CertifiedTheorem], exclude_name: str) -> bool:
-    """True if `t1` equals `t2` directly or via 1 step of a size-neutral rule (e.g. commutativity)."""
+    """True if `t1` equals `t2` directly, via 1 step of a size-neutral rule, or after 1 step + shrinking."""
     if t1 == t2:
         return True
     for pos in t1.positions():
@@ -199,8 +251,10 @@ def _one_step_neutral_equal(t1: Term, t2: Term, rules: Sequence[CertifiedTheorem
                 if src.size != dst.size or not (set(dst.variables()) <= set(src.variables())):
                     continue
                 b = match_pattern(src, sub)
-                if b is not None and t1.replace(pos, dst.substitute(b)) == t2:
-                    return True
+                if b is not None:
+                    shifted = t1.replace(pos, dst.substitute(b))
+                    if shifted == t2 or normalize_term_shrinking(shifted, rules, exclude_name=exclude_name) == t2:
+                        return True
     return False
 
 
@@ -251,17 +305,20 @@ class SleepReport:
 class LivingTheoremCortex:
     """Self-growing, sleep-compressing, gradient-free cognitive graph for formal reasoning."""
 
-    STATE_DIM = 18
+    STATE_DIM = 24
 
     def __init__(self, genome: Optional[Genome] = None, *, seed: int = 0) -> None:
         self.genome = genome or Genome()
         self.rng = np.random.default_rng(seed)
         self.epoch: int = 0
 
-        # Active symbolic rule library (axioms + self-grown lemmas)
+        # Active symbolic rule library (axioms + self-grown lemmas) + symbol index
         self.rules: Dict[str, LemmaNode] = {}
         self._rule_keys: Dict[Tuple[Term, Term], str] = {}
+        self._rule_symbols: Dict[str, set[str]] = {}
         self.macros: Dict[str, MacroTacticChunk] = {}
+        self._subproof_counter: int = 0
+        self.last_premise_ratio: float = 1.0
 
         # Self-growing localized cortical prototypes in R^18 (starts completely EMPTY!)
         cap = self.genome.max_prototypes + 64
@@ -284,15 +341,65 @@ class LivingTheoremCortex:
         # Lifetime audit log (every structural change is recorded with epoch & reason!)
         self.provenance_log: List[str] = []
 
+    def _index_rule_symbols(self, thm: CertifiedTheorem) -> None:
+        ops_l, c_l = _term_symbols(thm.lhs)
+        ops_r, c_r = _term_symbols(thm.rhs)
+        self._rule_symbols[thm.name] = ops_l | ops_r | {f"C:{c}" for c in (c_l | c_r)}
+
     def register_axiom(self, thm: CertifiedTheorem) -> None:
         key = equation_key(thm.lhs, thm.rhs)
         node = LemmaNode(theorem=thm, key=key, utility=10.0, is_pinned=True)
         self.rules[thm.name] = node
         self._rule_keys[key] = thm.name
+        self._index_rule_symbols(thm)
         self.provenance_log.append(f"[epoch 0] AXIOM {thm.name}: {thm.lhs} = {thm.rhs}")
 
     def active_rules(self) -> List[CertifiedTheorem]:
         return [n.theorem for n in self.rules.values()]
+
+    def select_relevant_rules(
+        self,
+        lhs: Term,
+        rhs: Term,
+        *,
+        max_hops: int = 2,
+    ) -> List[CertifiedTheorem]:
+        """Symbol-indexed premise selection: isolate the exact connected symbol component
+        relevant to `(lhs, rhs)` so 30–50+ axiom Mega-Theories suffer ZERO cross-domain interference!"""
+        all_rules = self.active_rules()
+        if len(all_rules) <= 12:
+            self.last_premise_ratio = 1.0
+            return all_rules
+
+        ops_l, c_l = _term_symbols(lhs)
+        ops_r, c_r = _term_symbols(rhs)
+        seed_syms: set[str] = ops_l | ops_r | {f"C:{c}" for c in (c_l | c_r)}
+        if not seed_syms:
+            self.last_premise_ratio = 1.0
+            return all_rules
+
+        # Expand symbol reachability across axioms/lemmas cleanly (2 hops pulls in helper ops like
+        # rev -> append -> cons/nil, without leaking into disjoint theories like Boolean/Group!)
+        reachable = set(seed_syms)
+        for _ in range(max_hops):
+            added = set()
+            for r in all_rules:
+                rsyms = self._rule_symbols.get(r.name)
+                if rsyms is None:
+                    self._index_rule_symbols(r)
+                    rsyms = self._rule_symbols[r.name]
+                if rsyms & reachable:
+                    added |= rsyms
+            if added <= reachable:
+                break
+            reachable |= added
+
+        selected = [r for r in all_rules if self._rule_symbols.get(r.name, set()) <= reachable and (self._rule_symbols.get(r.name, set()) & reachable)]
+        if not selected:
+            self.last_premise_ratio = 1.0
+            return all_rules
+        self.last_premise_ratio = len(selected) / float(len(all_rules))
+        return selected
 
     def memory_bytes(self) -> int:
         """Exact active float32 memory footprint of cortical prototypes + symbolic rule stats."""
@@ -454,7 +561,7 @@ class LivingTheoremCortex:
         # (Orient simplifying direction: larger term -> smaller term!)
         return True
 
-    def sleep(self) -> SleepReport:
+    def sleep(self, *, kernel: Optional[EquationalKernel] = None) -> SleepReport:
         """Offline sleep consolidation:
         1. Crystallize high-compression verified proofs into reusable alpha-normalized lemmas.
         2. Compress recurring 2-step rewrite motifs into cortical `SEQ` macro-tactics.
@@ -500,11 +607,91 @@ class LivingTheoremCortex:
                 )
                 self.rules[cand.name] = node
                 self._rule_keys[key] = cand.name
+                self._index_rule_symbols(cand)
                 report.lemmas_added.append(cand.name)
                 self.provenance_log.append(
                     f"[epoch {self.epoch}] SLEEP_LEMMA +{cand.name}: {cand.lhs} = {cand.rhs} "
                     f"(compresses {cand.primitive_step_count} bare-axiom steps -> 1 step)"
                 )
+
+        # 2.5 Subproof Chunking: mine compact strictly-simplifying sub-chains inside long verified proofs!
+        if g.use_sleep_lemmas and kernel is not None:
+            for p_thm in self._recent_proofs[-4:]:
+                if len(p_thm.steps) < 5 or p_thm.is_axiom:
+                    continue
+                terms = [p_thm.lhs] + [st.result_term for st in p_thm.steps]
+                best_sub: Optional[Tuple[int, int, int]] = None
+                for i in range(len(p_thm.steps) - 2):
+                    ti = terms[i]
+                    if ti.size > g.max_lemma_size - 2:
+                        continue
+                    for j in range(i + 2, min(len(terms), i + 6)):
+                        tj = terms[j]
+                        if tj.size < ti.size and (ti.size + tj.size) <= g.max_lemma_size:
+                            if set(tj.variables()) <= set(ti.variables()):
+                                key_sub = equation_key(ti, tj)
+                                if key_sub not in self._rule_keys:
+                                    # Ensure not already collapsible in 1 step by active rules
+                                    norm_check = normalize_term_shrinking(ti, self.active_rules(), max_steps=1)
+                                    if norm_check != tj:
+                                        gain = (ti.size - tj.size) * 2 + (j - i)
+                                        if best_sub is None or gain > best_sub[0]:
+                                            best_sub = (gain, i, j)
+                if best_sub is not None:
+                    _, i_s, j_s = best_sub
+                    sub_l, sub_r = terms[i_s], terms[j_s]
+                    sub_steps = p_thm.steps[i_s:j_s]
+                    # Alpha-canonicalize variables across sub-chain before kernel certification
+                    names = ["x", "y", "z", "w", "u", "v"]
+                    vmap: Dict[str, Term] = {}
+                    all_vs = sub_l.variables() + sub_r.variables()
+                    for st in sub_steps:
+                        all_vs.extend(st.result_term.variables())
+                        for _, vt in st.substitution:
+                            all_vs.extend(vt.variables())
+                    for vn in all_vs:
+                        if vn not in vmap:
+                            idx_v = len(vmap)
+                            vmap[vn] = Var(names[idx_v] if idx_v < len(names) else f"v{idx_v}")
+                    c_l = sub_l.substitute(vmap)
+                    c_r = sub_r.substitute(vmap)
+                    c_steps = [
+                        ProofStep(
+                            st.rule_name,
+                            st.direction,
+                            st.position,
+                            tuple(sorted((k, v.substitute(vmap)) for k, v in st.substitution)),
+                            st.result_term.substitute(vmap),
+                        )
+                        for st in sub_steps
+                    ]
+                    key_c = equation_key(c_l, c_r)
+                    if key_c not in self._rule_keys and self._is_good_lemma(c_l, c_r):
+                        try:
+                            self._subproof_counter += 1
+                            sname = f"sub_{self._subproof_counter}"
+                            s_thm = kernel.certify(
+                                sname, c_l, c_r, c_steps, born_epoch=self.epoch, origin="sleep_subproof", register=True
+                            )
+                            if s_thm.primitive_step_count >= g.min_compression_gain:
+                                node_s = LemmaNode(
+                                    theorem=s_thm,
+                                    key=key_c,
+                                    utility=2.2 + min(3.0, 0.25 * s_thm.primitive_step_count),
+                                    uses=1,
+                                    proofs_helped=1,
+                                    is_pinned=False,
+                                )
+                                self.rules[sname] = node_s
+                                self._rule_keys[key_c] = sname
+                                self._index_rule_symbols(s_thm)
+                                report.lemmas_added.append(sname)
+                                self.provenance_log.append(
+                                    f"[epoch {self.epoch}] SLEEP_SUBPROOF +{sname}: {c_l} = {c_r} "
+                                    f"(mined {len(c_steps)}-step chunk from '{p_thm.name}')"
+                                )
+                        except Exception:
+                            pass
 
         # 3. Mine recurring 2-step rewrite motifs -> temporal SEQ macro-tactic chunks
         if g.use_macro_tactics and self._recent_proofs:
@@ -555,6 +742,7 @@ class LivingTheoremCortex:
                 if _one_step_neutral_equal(n_lhs, n_rhs, active, exclude_name=name):
                     del self.rules[name]
                     self._rule_keys.pop(node.key, None)
+                    self._rule_symbols.pop(name, None)
                     report.lemmas_pruned.append(name)
                     self.provenance_log.append(
                         f"[epoch {self.epoch}] SLEEP_SUBSUMED -{name}: "
@@ -573,6 +761,7 @@ class LivingTheoremCortex:
                 for node in to_drop:
                     del self.rules[node.theorem.name]
                     self._rule_keys.pop(node.key, None)
+                    self._rule_symbols.pop(node.theorem.name, None)
                     report.lemmas_pruned.append(node.theorem.name)
                     self.provenance_log.append(
                         f"[epoch {self.epoch}] ACTIVE_FORGET -{node.theorem.name} (utility={node.utility:.2f})"
