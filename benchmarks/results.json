@@ -1,0 +1,752 @@
+{
+  "LivingTheorem (Full)": {
+    "solved_mean": 16.0,
+    "solved_std": 0.0,
+    "deep_mean": 8.0,
+    "t4_mean": 4.0,
+    "exp_mean": 218.0,
+    "comp_mean": 8.032291666666666,
+    "max_bare": 98,
+    "ms_mean": 280.77624179422855,
+    "kb": 5.85546875,
+    "lemmas_mean": 11.0,
+    "macros_mean": 7.0,
+    "seed0": {
+      "kind": "LivingTheorem (Full)",
+      "seed": 0,
+      "solved": 16,
+      "solved_deep": 8,
+      "solved_t4": 4,
+      "total_expansions": 218,
+      "avg_compression": 8.032291666666666,
+      "max_bare_axiom_steps": 98,
+      "elapsed_ms": 296.9304170110263,
+      "bytes": 5996,
+      "lemmas": 11,
+      "macros": 7,
+      "per_goal": {
+        "idemp_inv_prod": {
+          "solved": true,
+          "steps": 4,
+          "bare": 4,
+          "exp": 11
+        },
+        "left_inv": {
+          "solved": true,
+          "steps": 7,
+          "bare": 7,
+          "exp": 101
+        },
+        "left_id": {
+          "solved": true,
+          "steps": 4,
+          "bare": 10,
+          "exp": 16
+        },
+        "inv_id": {
+          "solved": true,
+          "steps": 2,
+          "bare": 11,
+          "exp": 2
+        },
+        "double_inv": {
+          "solved": true,
+          "steps": 5,
+          "bare": 26,
+          "exp": 19
+        },
+        "cancel_r": {
+          "solved": true,
+          "steps": 3,
+          "bare": 3,
+          "exp": 5
+        },
+        "cancel_l": {
+          "solved": true,
+          "steps": 3,
+          "bare": 18,
+          "exp": 4
+        },
+        "cancel_l_inv": {
+          "solved": true,
+          "steps": 2,
+          "bare": 44,
+          "exp": 2
+        },
+        "inv_swap_cancel": {
+          "solved": true,
+          "steps": 3,
+          "bare": 5,
+          "exp": 4
+        },
+        "socks_and_shoes": {
+          "solved": true,
+          "steps": 3,
+          "bare": 24,
+          "exp": 10
+        },
+        "conjugate_id": {
+          "solved": true,
+          "steps": 2,
+          "bare": 2,
+          "exp": 2
+        },
+        "sandwich_cancel": {
+          "solved": true,
+          "steps": 2,
+          "bare": 4,
+          "exp": 2
+        },
+        "triple_inv": {
+          "solved": true,
+          "steps": 2,
+          "bare": 48,
+          "exp": 2
+        },
+        "conjugate_inv": {
+          "solved": true,
+          "steps": 4,
+          "bare": 75,
+          "exp": 4
+        },
+        "conjugate_mul": {
+          "solved": true,
+          "steps": 5,
+          "bare": 22,
+          "exp": 25
+        },
+        "commutator_inv": {
+          "solved": true,
+          "steps": 4,
+          "bare": 98,
+          "exp": 9
+        }
+      }
+    }
+  },
+  "LivingTheorem (- Active Forget)": {
+    "solved_mean": 16.0,
+    "solved_std": 0.0,
+    "deep_mean": 8.0,
+    "t4_mean": 4.0,
+    "exp_mean": 218.0,
+    "comp_mean": 8.032291666666666,
+    "max_bare": 98,
+    "ms_mean": 278.13011680264026,
+    "kb": 5.85546875,
+    "lemmas_mean": 11.0,
+    "macros_mean": 7.0,
+    "seed0": {
+      "kind": "LivingTheorem (- Active Forget)",
+      "seed": 0,
+      "solved": 16,
+      "solved_deep": 8,
+      "solved_t4": 4,
+      "total_expansions": 218,
+      "avg_compression": 8.032291666666666,
+      "max_bare_axiom_steps": 98,
+      "elapsed_ms": 274.5322919799946,
+      "bytes": 5996,
+      "lemmas": 11,
+      "macros": 7,
+      "per_goal": {
+        "idemp_inv_prod": {
+          "solved": true,
+          "steps": 4,
+          "bare": 4,
+          "exp": 11
+        },
+        "left_inv": {
+          "solved": true,
+          "steps": 7,
+          "bare": 7,
+          "exp": 101
+        },
+        "left_id": {
+          "solved": true,
+          "steps": 4,
+          "bare": 10,
+          "exp": 16
+        },
+        "inv_id": {
+          "solved": true,
+          "steps": 2,
+          "bare": 11,
+          "exp": 2
+        },
+        "double_inv": {
+          "solved": true,
+          "steps": 5,
+          "bare": 26,
+          "exp": 19
+        },
+        "cancel_r": {
+          "solved": true,
+          "steps": 3,
+          "bare": 3,
+          "exp": 5
+        },
+        "cancel_l": {
+          "solved": true,
+          "steps": 3,
+          "bare": 18,
+          "exp": 4
+        },
+        "cancel_l_inv": {
+          "solved": true,
+          "steps": 2,
+          "bare": 44,
+          "exp": 2
+        },
+        "inv_swap_cancel": {
+          "solved": true,
+          "steps": 3,
+          "bare": 5,
+          "exp": 4
+        },
+        "socks_and_shoes": {
+          "solved": true,
+          "steps": 3,
+          "bare": 24,
+          "exp": 10
+        },
+        "conjugate_id": {
+          "solved": true,
+          "steps": 2,
+          "bare": 2,
+          "exp": 2
+        },
+        "sandwich_cancel": {
+          "solved": true,
+          "steps": 2,
+          "bare": 4,
+          "exp": 2
+        },
+        "triple_inv": {
+          "solved": true,
+          "steps": 2,
+          "bare": 48,
+          "exp": 2
+        },
+        "conjugate_inv": {
+          "solved": true,
+          "steps": 4,
+          "bare": 75,
+          "exp": 4
+        },
+        "conjugate_mul": {
+          "solved": true,
+          "steps": 5,
+          "bare": 22,
+          "exp": 25
+        },
+        "commutator_inv": {
+          "solved": true,
+          "steps": 4,
+          "bare": 98,
+          "exp": 9
+        }
+      }
+    }
+  },
+  "LivingTheorem (- Cortical TD)": {
+    "solved_mean": 16.0,
+    "solved_std": 0.0,
+    "deep_mean": 8.0,
+    "t4_mean": 4.0,
+    "exp_mean": 214.0,
+    "comp_mean": 15.50625,
+    "max_bare": 221,
+    "ms_mean": 195.32778339926153,
+    "kb": 1.75,
+    "lemmas_mean": 11.0,
+    "macros_mean": 0.0,
+    "seed0": {
+      "kind": "LivingTheorem (- Cortical TD)",
+      "seed": 0,
+      "solved": 16,
+      "solved_deep": 8,
+      "solved_t4": 4,
+      "total_expansions": 214,
+      "avg_compression": 15.506250000000001,
+      "max_bare_axiom_steps": 221,
+      "elapsed_ms": 196.102958987467,
+      "bytes": 1792,
+      "lemmas": 11,
+      "macros": 0,
+      "per_goal": {
+        "idemp_inv_prod": {
+          "solved": true,
+          "steps": 4,
+          "bare": 4,
+          "exp": 11
+        },
+        "left_inv": {
+          "solved": true,
+          "steps": 7,
+          "bare": 7,
+          "exp": 102
+        },
+        "left_id": {
+          "solved": true,
+          "steps": 4,
+          "bare": 10,
+          "exp": 16
+        },
+        "inv_id": {
+          "solved": true,
+          "steps": 2,
+          "bare": 11,
+          "exp": 2
+        },
+        "double_inv": {
+          "solved": true,
+          "steps": 5,
+          "bare": 26,
+          "exp": 19
+        },
+        "cancel_r": {
+          "solved": true,
+          "steps": 3,
+          "bare": 3,
+          "exp": 5
+        },
+        "cancel_l": {
+          "solved": true,
+          "steps": 3,
+          "bare": 18,
+          "exp": 4
+        },
+        "cancel_l_inv": {
+          "solved": true,
+          "steps": 2,
+          "bare": 44,
+          "exp": 2
+        },
+        "inv_swap_cancel": {
+          "solved": true,
+          "steps": 3,
+          "bare": 46,
+          "exp": 4
+        },
+        "socks_and_shoes": {
+          "solved": true,
+          "steps": 3,
+          "bare": 65,
+          "exp": 10
+        },
+        "conjugate_id": {
+          "solved": true,
+          "steps": 2,
+          "bare": 2,
+          "exp": 2
+        },
+        "sandwich_cancel": {
+          "solved": true,
+          "steps": 2,
+          "bare": 4,
+          "exp": 2
+        },
+        "triple_inv": {
+          "solved": true,
+          "steps": 2,
+          "bare": 130,
+          "exp": 2
+        },
+        "conjugate_inv": {
+          "solved": true,
+          "steps": 4,
+          "bare": 157,
+          "exp": 4
+        },
+        "conjugate_mul": {
+          "solved": true,
+          "steps": 5,
+          "bare": 22,
+          "exp": 25
+        },
+        "commutator_inv": {
+          "solved": true,
+          "steps": 4,
+          "bare": 221,
+          "exp": 4
+        }
+      }
+    }
+  },
+  "LivingTheorem (- Sleep Lemmas)": {
+    "solved_mean": 8.0,
+    "solved_std": 0.0,
+    "deep_mean": 3.0,
+    "t4_mean": 0.0,
+    "exp_mean": 4172.0,
+    "comp_mean": 1.0,
+    "max_bare": 10,
+    "ms_mean": 1523.8455498008989,
+    "kb": 4.4296875,
+    "lemmas_mean": 0.0,
+    "macros_mean": 0.0,
+    "seed0": {
+      "kind": "LivingTheorem (- Sleep Lemmas)",
+      "seed": 0,
+      "solved": 8,
+      "solved_deep": 3,
+      "solved_t4": 0,
+      "total_expansions": 4172,
+      "avg_compression": 1.0,
+      "max_bare_axiom_steps": 10,
+      "elapsed_ms": 1522.240124992095,
+      "bytes": 4536,
+      "lemmas": 0,
+      "macros": 0,
+      "per_goal": {
+        "idemp_inv_prod": {
+          "solved": true,
+          "steps": 4,
+          "bare": 4,
+          "exp": 11
+        },
+        "left_inv": {
+          "solved": true,
+          "steps": 7,
+          "bare": 7,
+          "exp": 101
+        },
+        "left_id": {
+          "solved": true,
+          "steps": 10,
+          "bare": 10,
+          "exp": 236
+        },
+        "inv_id": {
+          "solved": true,
+          "steps": 8,
+          "bare": 8,
+          "exp": 193
+        },
+        "double_inv": {
+          "solved": false,
+          "steps": 0,
+          "bare": 0,
+          "exp": 450
+        },
+        "cancel_r": {
+          "solved": true,
+          "steps": 3,
+          "bare": 3,
+          "exp": 3
+        },
+        "cancel_l": {
+          "solved": false,
+          "steps": 0,
+          "bare": 0,
+          "exp": 450
+        },
+        "cancel_l_inv": {
+          "solved": false,
+          "steps": 0,
+          "bare": 0,
+          "exp": 450
+        },
+        "inv_swap_cancel": {
+          "solved": true,
+          "steps": 5,
+          "bare": 5,
+          "exp": 20
+        },
+        "socks_and_shoes": {
+          "solved": false,
+          "steps": 0,
+          "bare": 0,
+          "exp": 450
+        },
+        "conjugate_id": {
+          "solved": true,
+          "steps": 2,
+          "bare": 2,
+          "exp": 2
+        },
+        "sandwich_cancel": {
+          "solved": true,
+          "steps": 4,
+          "bare": 4,
+          "exp": 6
+        },
+        "triple_inv": {
+          "solved": false,
+          "steps": 0,
+          "bare": 0,
+          "exp": 450
+        },
+        "conjugate_inv": {
+          "solved": false,
+          "steps": 0,
+          "bare": 0,
+          "exp": 450
+        },
+        "conjugate_mul": {
+          "solved": false,
+          "steps": 0,
+          "bare": 0,
+          "exp": 450
+        },
+        "commutator_inv": {
+          "solved": false,
+          "steps": 0,
+          "bare": 0,
+          "exp": 450
+        }
+      }
+    }
+  },
+  "Gradient MLP-REINFORCE (AdamW)": {
+    "solved_mean": 8.0,
+    "solved_std": 0.0,
+    "deep_mean": 3.0,
+    "t4_mean": 0.0,
+    "exp_mean": 4165.4,
+    "comp_mean": 1.0,
+    "max_bare": 10,
+    "ms_mean": 1568.4436334180646,
+    "kb": 22.5234375,
+    "lemmas_mean": 0.0,
+    "macros_mean": 0.0,
+    "seed0": {
+      "kind": "Gradient MLP-REINFORCE (AdamW)",
+      "seed": 0,
+      "solved": 8,
+      "solved_deep": 3,
+      "solved_t4": 0,
+      "total_expansions": 4172,
+      "avg_compression": 1.0,
+      "max_bare_axiom_steps": 10,
+      "elapsed_ms": 1555.6218749843538,
+      "bytes": 23064,
+      "lemmas": 0,
+      "macros": 0,
+      "per_goal": {
+        "idemp_inv_prod": {
+          "solved": true,
+          "steps": 4,
+          "bare": 4,
+          "exp": 11
+        },
+        "left_inv": {
+          "solved": true,
+          "steps": 7,
+          "bare": 7,
+          "exp": 115
+        },
+        "left_id": {
+          "solved": true,
+          "steps": 10,
+          "bare": 10,
+          "exp": 223
+        },
+        "inv_id": {
+          "solved": true,
+          "steps": 8,
+          "bare": 8,
+          "exp": 190
+        },
+        "double_inv": {
+          "solved": false,
+          "steps": 0,
+          "bare": 0,
+          "exp": 450
+        },
+        "cancel_r": {
+          "solved": true,
+          "steps": 3,
+          "bare": 3,
+          "exp": 3
+        },
+        "cancel_l": {
+          "solved": false,
+          "steps": 0,
+          "bare": 0,
+          "exp": 450
+        },
+        "cancel_l_inv": {
+          "solved": false,
+          "steps": 0,
+          "bare": 0,
+          "exp": 450
+        },
+        "inv_swap_cancel": {
+          "solved": true,
+          "steps": 6,
+          "bare": 6,
+          "exp": 21
+        },
+        "socks_and_shoes": {
+          "solved": false,
+          "steps": 0,
+          "bare": 0,
+          "exp": 450
+        },
+        "conjugate_id": {
+          "solved": true,
+          "steps": 2,
+          "bare": 2,
+          "exp": 2
+        },
+        "sandwich_cancel": {
+          "solved": true,
+          "steps": 5,
+          "bare": 5,
+          "exp": 7
+        },
+        "triple_inv": {
+          "solved": false,
+          "steps": 0,
+          "bare": 0,
+          "exp": 450
+        },
+        "conjugate_inv": {
+          "solved": false,
+          "steps": 0,
+          "bare": 0,
+          "exp": 450
+        },
+        "conjugate_mul": {
+          "solved": false,
+          "steps": 0,
+          "bare": 0,
+          "exp": 450
+        },
+        "commutator_inv": {
+          "solved": false,
+          "steps": 0,
+          "bare": 0,
+          "exp": 450
+        }
+      }
+    }
+  },
+  "Flat Bare-Axiom Search": {
+    "solved_mean": 8.0,
+    "solved_std": 0.0,
+    "deep_mean": 3.0,
+    "t4_mean": 0.0,
+    "exp_mean": 4170.0,
+    "comp_mean": 1.0,
+    "max_bare": 10,
+    "ms_mean": 1173.2454086071812,
+    "kb": 0.375,
+    "lemmas_mean": 0.0,
+    "macros_mean": 0.0,
+    "seed0": {
+      "kind": "Flat Bare-Axiom Search",
+      "seed": 0,
+      "solved": 8,
+      "solved_deep": 3,
+      "solved_t4": 0,
+      "total_expansions": 4170,
+      "avg_compression": 1.0,
+      "max_bare_axiom_steps": 10,
+      "elapsed_ms": 1167.0182090019807,
+      "bytes": 384,
+      "lemmas": 0,
+      "macros": 0,
+      "per_goal": {
+        "idemp_inv_prod": {
+          "solved": true,
+          "steps": 4,
+          "bare": 4,
+          "exp": 11
+        },
+        "left_inv": {
+          "solved": true,
+          "steps": 7,
+          "bare": 7,
+          "exp": 102
+        },
+        "left_id": {
+          "solved": true,
+          "steps": 10,
+          "bare": 10,
+          "exp": 226
+        },
+        "inv_id": {
+          "solved": true,
+          "steps": 8,
+          "bare": 8,
+          "exp": 198
+        },
+        "double_inv": {
+          "solved": false,
+          "steps": 0,
+          "bare": 0,
+          "exp": 450
+        },
+        "cancel_r": {
+          "solved": true,
+          "steps": 3,
+          "bare": 3,
+          "exp": 3
+        },
+        "cancel_l": {
+          "solved": false,
+          "steps": 0,
+          "bare": 0,
+          "exp": 450
+        },
+        "cancel_l_inv": {
+          "solved": false,
+          "steps": 0,
+          "bare": 0,
+          "exp": 450
+        },
+        "inv_swap_cancel": {
+          "solved": true,
+          "steps": 6,
+          "bare": 6,
+          "exp": 21
+        },
+        "socks_and_shoes": {
+          "solved": false,
+          "steps": 0,
+          "bare": 0,
+          "exp": 450
+        },
+        "conjugate_id": {
+          "solved": true,
+          "steps": 2,
+          "bare": 2,
+          "exp": 2
+        },
+        "sandwich_cancel": {
+          "solved": true,
+          "steps": 5,
+          "bare": 5,
+          "exp": 7
+        },
+        "triple_inv": {
+          "solved": false,
+          "steps": 0,
+          "bare": 0,
+          "exp": 450
+        },
+        "conjugate_inv": {
+          "solved": false,
+          "steps": 0,
+          "bare": 0,
+          "exp": 450
+        },
+        "conjugate_mul": {
+          "solved": false,
+          "steps": 0,
+          "bare": 0,
+          "exp": 450
+        },
+        "commutator_inv": {
+          "solved": false,
+          "steps": 0,
+          "bare": 0,
+          "exp": 450
+        }
+      }
+    }
+  }
+}
