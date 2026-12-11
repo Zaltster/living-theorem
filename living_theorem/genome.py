@@ -38,3 +38,5 @@ class Genome:
     use_active_forgetting: bool = True  # Ablation flag: prune redundant/low-utility lemmas
     use_macro_tactics: bool = True   # Ablation flag: compress recurring proof SEQ chunks
     use_cortical_guidance: bool = True  # Ablation flag: gradient-free prototype TD(lambda) guidance
+    use_egraph: bool = True          # Ablation flag: proof-producing E-Graph equality saturation
+    use_inter_reduction: bool = True  # Ablation flag: retroactive Knuth-Bendix sleep inter-reduction

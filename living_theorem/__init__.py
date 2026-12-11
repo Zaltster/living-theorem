@@ -8,12 +8,16 @@ from .cortex import (
     encode_proof_state,
     structural_distance,
 )
+from .egraph import ProofEGraph, egraph_prove
 from .genome import Genome
 from .kernel import (
     App,
     CertifiedTheorem,
+    ConditionalProof,
+    ConditionalRule,
     Const,
     EquationalKernel,
+    InductionProof,
     ProofStep,
     Term,
     Var,
@@ -21,6 +25,7 @@ from .kernel import (
     canonicalize_equation,
     equation_key,
     match_pattern,
+    unify,
 )
 from .prover import (
     DiscoveryGenerationReport,
@@ -41,6 +46,7 @@ from .theories import (
     b_or,
     build_boolean_theory,
     build_group_theory,
+    build_peano_induction_theory,
     build_peano_theory,
     build_ring_theory,
     build_ski_theory,
@@ -52,20 +58,30 @@ from .theories import (
     succ,
     zero,
 )
+from .tptp import (
+    build_tptp_boo001_conditional,
+    build_tptp_grp002,
+    build_tptp_lat001,
+    build_tptp_rng001,
+)
 
 __all__ = [
     "App",
     "CertifiedTheorem",
+    "ConditionalProof",
+    "ConditionalRule",
     "Const",
     "DiscoveryGenerationReport",
     "EquationalKernel",
     "Genome",
+    "InductionProof",
     "K_comb",
     "LemmaNode",
     "LivingTheoremCortex",
     "LivingTheoremProver",
     "MacroTacticChunk",
     "ProofAttempt",
+    "ProofEGraph",
     "ProofStep",
     "S_comb",
     "SleepReport",
@@ -81,11 +97,17 @@ __all__ = [
     "b_or",
     "build_boolean_theory",
     "build_group_theory",
+    "build_peano_induction_theory",
     "build_peano_theory",
     "build_ring_theory",
     "build_ski_theory",
+    "build_tptp_boo001_conditional",
+    "build_tptp_grp002",
+    "build_tptp_lat001",
+    "build_tptp_rng001",
     "canonicalize_equation",
     "e",
+    "egraph_prove",
     "encode_proof_state",
     "enumerate_signature_terms",
     "equation_key",
@@ -97,5 +119,6 @@ __all__ = [
     "one",
     "structural_distance",
     "succ",
+    "unify",
     "zero",
 ]

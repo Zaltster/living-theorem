@@ -24,7 +24,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 import numpy as np
 
 from .genome import Genome
-from .kernel import App, CertifiedTheorem, Const, Term, Var, canonicalize_equation, equation_key
+from .kernel import App, CertifiedTheorem, Const, Term, Var, canonicalize_equation, equation_key, match_pattern
 
 
 # ==============================================================================
@@ -147,6 +147,61 @@ def structural_distance(cur: Term, target: Term) -> float:
     sym_diff = sum(((bag1 - bag2) + (bag2 - bag1)).values())
     size_pen = 0.35 * abs(cur.size - target.size)
     return float(sym_diff) + size_pen
+
+
+def normalize_term_shrinking(
+    term: Term,
+    rules: Sequence[CertifiedTheorem],
+    *,
+    exclude_name: Optional[str] = None,
+    max_steps: int = 24,
+) -> Term:
+    """Deterministically normalize `term` using strictly-shrinking active rules (guaranteed terminating!)."""
+    cur = term
+    for _ in range(max_steps):
+        changed = False
+        for pos in cur.positions():
+            sub = cur.subterm(pos)
+            for rule in rules:
+                if rule.name == exclude_name:
+                    continue
+                for direction in (1, -1):
+                    src, dst = (rule.lhs, rule.rhs) if direction == 1 else (rule.rhs, rule.lhs)
+                    if not (set(dst.variables()) <= set(src.variables())):
+                        continue
+                    bindings = match_pattern(src, sub)
+                    if bindings is None:
+                        continue
+                    rep = dst.substitute(bindings)
+                    if rep.size < sub.size:
+                        cur = cur.replace(pos, rep)
+                        changed = True
+                        break
+                if changed:
+                    break
+            if changed:
+                break
+        if not changed:
+            break
+    return cur
+
+
+def _one_step_neutral_equal(t1: Term, t2: Term, rules: Sequence[CertifiedTheorem], exclude_name: str) -> bool:
+    """True if `t1` equals `t2` directly or via 1 step of a size-neutral rule (e.g. commutativity)."""
+    if t1 == t2:
+        return True
+    for pos in t1.positions():
+        sub = t1.subterm(pos)
+        for rule in rules:
+            if rule.name == exclude_name:
+                continue
+            for src, dst in ((rule.lhs, rule.rhs), (rule.rhs, rule.lhs)):
+                if src.size != dst.size or not (set(dst.variables()) <= set(src.variables())):
+                    continue
+                b = match_pattern(src, sub)
+                if b is not None and t1.replace(pos, dst.substitute(b)) == t2:
+                    return True
+    return False
 
 
 # ==============================================================================
@@ -480,6 +535,31 @@ class LivingTheoremCortex:
                     )
                     report.macros_added.append(mname)
                     self.provenance_log.append(f"[epoch {self.epoch}] SLEEP_MACRO +{mname} (support={cnt})")
+
+        # 3.5 Retroactive Sleep Inter-Reduction (Knuth-Bendix memory compression!):
+        # Whenever stronger/simpler laws exist in memory, collapse & delete older scaffolding lemmas
+        # that now reduce trivially to `t = t` (or 1-step commutative equality) without themselves!
+        if g.use_inter_reduction:
+            learned_desc = [n for n in self.rules.values() if not n.is_pinned]
+            learned_desc.sort(
+                key=lambda n: (n.theorem.lhs.size + n.theorem.rhs.size, -n.utility),
+                reverse=True,
+            )
+            for node in learned_desc:
+                name = node.theorem.name
+                if name not in self.rules:
+                    continue
+                active = [n.theorem for n in self.rules.values()]
+                n_lhs = normalize_term_shrinking(node.theorem.lhs, active, exclude_name=name)
+                n_rhs = normalize_term_shrinking(node.theorem.rhs, active, exclude_name=name)
+                if _one_step_neutral_equal(n_lhs, n_rhs, active, exclude_name=name):
+                    del self.rules[name]
+                    self._rule_keys.pop(node.key, None)
+                    report.lemmas_pruned.append(name)
+                    self.provenance_log.append(
+                        f"[epoch {self.epoch}] SLEEP_SUBSUMED -{name}: "
+                        f"'{node.theorem.lhs} = {node.theorem.rhs}' collapsed to '{n_lhs} = {n_rhs}'"
+                    )
 
         # 4. Active Forgetting: enforce strict lemma cap by pruning lowest-utility/largest lemmas
         if g.use_active_forgetting:

@@ -13,9 +13,9 @@ deep 30–90+ primitive-axiom-step theorems (socks-and-shoes, conjugate inverse,
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
-from .kernel import App, Const, Term, Var
+from .kernel import App, ConditionalRule, Const, Term, Var
 
 # Convenient term constructors
 x, y, z, w = Var("x"), Var("y"), Var("z"), Var("w")
@@ -86,6 +86,8 @@ class Theory:
     unary_ops: Tuple[str, ...]
     binary_ops: Tuple[str, ...]
     goals: Tuple[TheoremGoal, ...]
+    conditional_rules: Tuple[ConditionalRule, ...] = ()
+    induction_schema: Optional[Tuple[Const, str]] = None  # e.g. (Const("0"), "S") for Nat induction
 
 
 def build_group_theory() -> Theory:
@@ -487,4 +489,60 @@ def build_ski_theory() -> Theory:
         unary_ops=(),
         binary_ops=("ap",),
         goals=goals,
+    )
+
+
+def build_peano_induction_theory() -> Theory:
+    """The Natural Number Game: ONLY 4 bare Peano Arithmetic axioms (+ structural induction on 0, S)
+    -> proves add_assoc, add_comm, mul_distrib_l, mul_comm, and mul_assoc from scratch!"""
+    axioms = (
+        ("add_zero", add(x, zero), x),
+        ("add_succ", add(x, succ(y)), succ(add(x, y))),
+        ("mul_zero", mul(x, zero), zero),
+        ("mul_succ", mul(x, succ(y)), add(mul(x, y), x)),
+    )
+    one_p = succ(zero)
+    goals = (
+        # Tier 1: Addition World (Natural Number Game!)
+        TheoremGoal("zero_add", add(zero, x), x, 1, "0 + x = x (by induction on x)"),
+        TheoremGoal("succ_add", add(succ(x), y), succ(add(x, y)), 1, "S(x) + y = S(x + y) (by induction on y)"),
+        TheoremGoal("add_assoc", add(add(x, y), z), add(x, add(y, z)), 1, "(x + y) + z = x + (y + z) (by induction on z)"),
+        TheoremGoal("add_comm", add(x, y), add(y, x), 2, "x + y = y + x (by induction on y)"),
+        TheoremGoal("add_right_comm", add(add(x, y), z), add(add(x, z), y), 2, "(x + y) + z = (x + z) + y"),
+        # Tier 2: Multiplication World
+        TheoremGoal("zero_mul", mul(zero, x), zero, 2, "0 * x = 0 (by induction on x)"),
+        TheoremGoal("mul_one", mul(x, one_p), x, 2, "x * S(0) = x"),
+        TheoremGoal("one_mul", mul(one_p, x), x, 2, "S(0) * x = x (by induction on x)"),
+        # Tier 3: Distributivity, Commutativity, & Associativity of Multiplication!
+        TheoremGoal(
+            "mul_distrib_l",
+            mul(x, add(y, z)),
+            add(mul(x, y), mul(x, z)),
+            3,
+            "Left distributivity: x * (y + z) = (x * y) + (x * z)",
+        ),
+        TheoremGoal(
+            "succ_mul",
+            mul(succ(x), y),
+            add(mul(x, y), y),
+            3,
+            "S(x) * y = (x * y) + y (by induction on y)",
+        ),
+        TheoremGoal("mul_comm", mul(x, y), mul(y, x), 4, "Commutativity of multiplication: x * y = y * x"),
+        TheoremGoal(
+            "mul_assoc",
+            mul(mul(x, y), z),
+            mul(x, mul(y, z)),
+            4,
+            "Associativity of multiplication: (x * y) * z = x * (y * z)",
+        ),
+    )
+    return Theory(
+        name="PeanoNaturalNumberGame",
+        axioms=axioms,
+        constants=(zero,),
+        unary_ops=("S",),
+        binary_ops=("add", "mul"),
+        goals=goals,
+        induction_schema=(zero, "S"),
     )
