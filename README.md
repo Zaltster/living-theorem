@@ -44,7 +44,24 @@ All provers use the **exact same 450-expansion budget per theorem** and every pr
 | `Flat Bare-Axiom Search` | 8.0 / 16 | 3.0 / 8 | 4,170 | 1.00× | 10 steps | 1,173 ms | 0.4 KB |
 
 - **Primary engine of deep theorem solving:** Without self-growing sleep lemmas, both flat search and `AdamW MLP-REINFORCE` hit an exponential wall at **8/16** (`0` deep Tier-4 proofs beyond 10 steps, **4,170 expansions**). Crystallizing lemmas during sleep solves **16/16 (100%)** in **19.1× fewer expansions** and **5.6× less time**, while cortical TD(λ) keeps the underlying unrolled proofs **2.25× cleaner** (`98` vs. `221` bare steps on `commutator_inv`).
-- **Theory-agnostic verification:** Also solves **6/6** Peano Addition theorems (`build_peano_theory()`) from bare Peano axioms with 100% bare-axiom unroll verification.
+
+---
+
+## Multi-Domain Real Axiom Suite & Zero-Goal Autonomous Discovery
+
+Run `python3 train_real_theories.py` to train `LivingTheorem` across **4 classic axiomatic systems** (63/64 total vs. 37/64 for Flat Bare-Axiom Search, 100% unroll-verified down to bare axioms):
+
+| Real Axiomatic Theory | Bare Axioms | LivingTheorem | Flat Search | Expansions | Max Bare-Axiom Proof | Flagship Proved Theorems |
+| :--- | :---: | :---: | :---: | :---: | :---: | :--- |
+| **Group Theory** *(right axioms only)* | 3 | **16 / 16** | 9 / 16 | **200** vs 6,499 | **86 steps** *(in 3)* | `left_inv`, `socks_and_shoes`, `commutator_inv` |
+| **Boolean Algebra** *(Huntington/TPTP)* | 10 | **21 / 22** | 11 / 22 | **1,682** vs 8,397 | **144 steps** *(in 2)* | `or_idemp`, `shannon_split`, `double_not`, **De Morgan 1 & 2**, Triple De Morgan *(misses Blake's Consensus)* |
+| **Ring Theory** *(bare ring axioms)* | 7 | **15 / 15** | 6 / 15 | **1,283** vs 6,780 | **79 steps** *(in 3)* | `x * 0 = 0`, `x * -y = -(x*y)`, **`(-x) * (-y) = x * y`**, signed distributivity |
+| **SKI Combinatory Logic** *(`S`, `K` only)* | 2 | **11 / 11** | 11 / 11 | 96 vs 70 | **10 steps** | `I`, `KI`, `B` (compose), `M` (self-app), `T`, **`C` (`flip`)** |
+
+**Pure Zero-Goal Autonomous Discovery (`prover.discover_from_axioms()`):** Given **ONLY bare axioms and ZERO target theorems**, multi-generation wake-sleep exploration independently rediscovers:
+- **Group Theory (3 axioms, 0 goals):** Gen 1 invents bridging laws (`x * e⁻¹ = x`, `e * x⁻¹⁻¹ = x`) → sleeps → Gen 2 autonomously rediscovers **`e⁻¹ = e`**, **`e * x = x`**, **`x⁻¹⁻¹ = x`**, and **`x⁻¹ * x = e`** → Gen 3 discovers **`(x * x)⁻¹ = x⁻¹ * x⁻¹`** (40 bare steps compressed to 3!).
+- **Boolean Algebra (10 axioms, 0 goals):** Rediscovers `¬0 = 1`, `¬1 = 0`, `x ∧ x = x`, and `x ∨ x = x` in Gen 1.
+- **Ring Theory (7 axioms, 0 goals):** Rediscovers `-0 = 0`, `--x = x`, `0 + x = x`, `-x + x = 0`, and `(x + x) * 0 = x * 0`.
 
 ---
 
@@ -81,25 +98,27 @@ Theorem commutator_inv:  ((x * y) * (x⁻¹ * y⁻¹))⁻¹ = (y * x) * (y⁻¹ 
 
 ```text
 living-theorem/
-├── demo.py                      # End-to-end interactive CLI showcase (curiosity + 16 Group + 6 Peano)
+├── demo.py                      # Interactive showcase (curiosity + 16 Group + 6 Peano)
+├── train_real_theories.py       # Full 4-theory real axiom suite + pure zero-goal discovery
 ├── living_theorem/
 │   ├── genome.py                # Compact evolvable DNA rulebook (zero weight matrices)
 │   ├── kernel.py                # Tiny 100% sound equational logic kernel + bare-axiom unroller
 │   ├── cortex.py                # Gradient-free LivingGraph cortex (prototypes, TD(lambda), sleep, SEQ)
-│   ├── theories.py              # Bare-axiom Group Theory (3 axioms, 16 goals) & Peano Addition
-│   └── prover.py                # Wake-sleep bidirectional prover & autonomous curiosity discovery
+│   ├── theories.py              # Bare-axiom Group, Boolean Algebra, Ring, SKI, & Peano theories
+│   └── prover.py                # Wake-sleep bidirectional prover & multi-gen zero-goal discovery
 ├── benchmarks/
 │   ├── baselines.py             # AdamW MLP-REINFORCE neural tactic baseline
 │   └── run_benchmark.py         # 5-seed head-to-head benchmark + ablations
 └── tests/
     ├── test_kernel.py           # Soundness tests (rejects forged steps & bad substitutions)
-    └── test_prover.py           # End-to-end Group Theory, Peano, curiosity, & active forgetting tests
+    └── test_prover.py           # End-to-end tests across Group, Ring, Boolean, SKI, Peano, & discovery
 ```
 
 ## Quickstart
 
 ```bash
-python3 demo.py                               # Watch LivingTheorem grow Group Theory from 3 bare axioms
-python3 -m unittest discover -s tests -v      # Run all 9 kernel soundness & prover unit tests (0.5s)
+python3 demo.py                               # Interactive Group Theory & Peano showcase
+python3 train_real_theories.py                # Train on Group, Boolean, Ring, SKI + zero-goal discovery
+python3 -m unittest discover -s tests -v      # Run all 13 kernel soundness & prover unit tests
 python3 -m benchmarks.run_benchmark           # Reproduce the 5-seed benchmark table
 ```

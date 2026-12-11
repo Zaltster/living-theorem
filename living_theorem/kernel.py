@@ -119,19 +119,40 @@ class App(Term):
             a._collect_positions(prefix + (i,), out)
 
     def __str__(self) -> str:
+        def _bin(sym: str) -> str:
+            l, r = self.args[0], self.args[1]
+            l_s = f"({l})" if isinstance(l, App) and len(l.args) == 2 else str(l)
+            r_s = f"({r})" if isinstance(r, App) and len(r.args) == 2 else str(r)
+            return f"{l_s} {sym} {r_s}"
+
         if self.op == "mul" and len(self.args) == 2:
-            l_s = f"({self.args[0]})" if isinstance(self.args[0], App) and self.args[0].op == "mul" else str(self.args[0])
-            r_s = f"({self.args[1]})" if isinstance(self.args[1], App) and self.args[1].op == "mul" else str(self.args[1])
-            return f"{l_s} * {r_s}"
+            return _bin("*")
+        if self.op == "add" and len(self.args) == 2:
+            return _bin("+")
+        if self.op == "or" and len(self.args) == 2:
+            return _bin("∨")
+        if self.op == "and" and len(self.args) == 2:
+            return _bin("∧")
+        if self.op == "ap" and len(self.args) == 2:
+            l, r = self.args[0], self.args[1]
+            l_s = f"({l})" if isinstance(l, App) and l.op != "ap" else str(l)
+            r_s = f"({r})" if isinstance(r, App) and len(r.args) >= 2 else str(r)
+            return f"{l_s} {r_s}"
         if self.op == "inv" and len(self.args) == 1:
             inner = self.args[0]
-            if isinstance(inner, App) and inner.op == "mul":
+            if isinstance(inner, App) and len(inner.args) >= 2:
                 return f"({inner})⁻¹"
             return f"{inner}⁻¹"
-        if self.op == "add" and len(self.args) == 2:
-            l_s = f"({self.args[0]})" if isinstance(self.args[0], App) and self.args[0].op == "add" else str(self.args[0])
-            r_s = f"({self.args[1]})" if isinstance(self.args[1], App) and self.args[1].op == "add" else str(self.args[1])
-            return f"{l_s} + {r_s}"
+        if self.op == "neg" and len(self.args) == 1:
+            inner = self.args[0]
+            if isinstance(inner, App) and len(inner.args) >= 2:
+                return f"-({inner})"
+            return f"-{inner}"
+        if self.op == "not" and len(self.args) == 1:
+            inner = self.args[0]
+            if isinstance(inner, App) and len(inner.args) >= 2:
+                return f"¬({inner})"
+            return f"¬{inner}"
         args_str = ", ".join(str(a) for a in self.args)
         return f"{self.op}({args_str})"
 
